@@ -2654,6 +2654,32 @@ document.getElementById('btn-cek-keu').addEventListener('click', function() {
   }).join('');
 });
 
+function renderKasHistoryDetail(r) {
+  const kategori = String(r.kategori || '').trim().toLowerCase();
+  const keterangan = String(r.keterangan || '').trim();
+
+  if (kategori === 'iuran bulanan') {
+    // Hilangkan penanda teknis; tampilkan nama santri dan periode yang mudah dibaca.
+    const bersih = keterangan.replace(/\s*\[AUTO-IURAN:[^\]]+\]\s*/gi, '').trim();
+    const prefix = /^iuran bulanan\s*-\s*/i;
+    if (prefix.test(bersih)) {
+      const isi = bersih.replace(prefix, '').trim();
+      const pemisah = isi.lastIndexOf(' - ');
+      if (pemisah > -1) {
+        const namaSantri = isi.slice(0, pemisah).trim();
+        const periode = isi.slice(pemisah + 3).trim();
+        return '<div class="mt-1 text-[9px] font-medium leading-snug text-slate-500">👤 Santri: ' + escapeHtml(namaSantri) + '</div>' +
+          '<div class="text-[9px] font-medium leading-snug text-slate-500">📅 Bulan: ' + escapeHtml(periode) + '</div>';
+      }
+    }
+  }
+
+  // Transaksi lain atau catatan iuran lama tetap menampilkan keterangan aslinya.
+  return keterangan
+    ? '<div class="mt-1 text-[9px] font-medium leading-snug text-slate-500">' + escapeHtml(keterangan) + '</div>'
+    : '';
+}
+
 function renderKasDashboard() {
   let saldo = 0;
   recordsKas.forEach(function(r) {
@@ -2677,11 +2703,13 @@ function renderKasDashboard() {
     tbody.innerHTML = display.map(function(r) {
       const color = r.jenis === 'Pemasukan' ? 'text-teal-600' : 'text-red-600';
       const sign = r.jenis === 'Pemasukan' ? '+' : '-';
-      return '<tr><td class="text-[9px]">' + formatDate(r.date) + '</td><td class="text-[10px] font-bold">' + escapeHtml(r.kategori) + '</td><td class="text-[10px] font-extrabold ' + color + '">' + sign + ' Rp ' + parseInt(r.nominal || 0).toLocaleString('id-ID') + '</td></tr>';
+      const detail = renderKasHistoryDetail(r);
+      return '<tr><td class="text-[9px] whitespace-nowrap">' + formatDate(r.date) + '</td>' +
+        '<td class="text-[10px] font-bold min-w-[150px]">' + escapeHtml(r.kategori) + detail + '</td>' +
+        '<td class="text-[10px] font-extrabold whitespace-nowrap ' + color + '">' + sign + ' Rp ' + parseInt(r.nominal || 0).toLocaleString('id-ID') + '</td></tr>';
     }).join('');
   }
 }
-
 function populateKasKategori() {
   const jenis = document.getElementById('kas-jenis') ? document.getElementById('kas-jenis').value : 'Pemasukan';
   const sel = document.getElementById('kas-kategori');
