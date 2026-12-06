@@ -806,6 +806,8 @@ const handler = {
 // Penanda sumber disimpan di keterangan agar proses ulang tidak membuat entri ganda.
 let iuranKasSyncPromise = null;
 
+const IURAN_KAS_SYNC_DISABLED = '[SKIP-AUTO-BUKUKAS]';
+
 function iuranKasSudahTercatat(iuran, marker) {
   const tanggal = String(iuran.date || '').slice(0, 10);
   const nominal = Number(iuran.nominal) || 0;
@@ -834,6 +836,10 @@ function iuranKasSudahTercatat(iuran, marker) {
 async function catatIuranBulananDiBukuKas(iuran) {
   if ((activeUser.role || '').toLowerCase() !== 'bendahara') return { isOk: true, skipped: true };
   if (String(iuran.kategori || '').trim() !== 'Iuran Bulanan') return { isOk: true, skipped: true };
+  // Jangan buat ulang salinan Buku Kas yang sengaja dihapus pengguna.
+  if (String(iuran.keterangan || '').indexOf(IURAN_KAS_SYNC_DISABLED) > -1) {
+    return { isOk: true, skipped: true, disabled: true };
+  }
 
   const sourceId = String(iuran.record_id || iuran.__backendId || '').trim();
   const nominal = Math.round(Number(iuran.nominal) || 0);
@@ -2704,12 +2710,88 @@ function renderKasDashboard() {
       const color = r.jenis === 'Pemasukan' ? 'text-teal-600' : 'text-red-600';
       const sign = r.jenis === 'Pemasukan' ? '+' : '-';
       const detail = renderKasHistoryDetail(r);
+      const recordId = String(r.record_id || r.__backendId || '');
+      const tombolHapus = recordId
+        ? '<button type="button" data-record-id="' + escapeHtml(recordId) + '" onclick="window.deleteKasHistory(this.dataset.recordId)" class="mt-1 rounded-lg border border-red-200 px-2 py-1 text-[9px] font-bold text-red-600">🗑 Hapus</button>'
+        : '';
       return '<tr><td class="text-[9px] whitespace-nowrap">' + formatDate(r.date) + '</td>' +
         '<td class="text-[10px] font-bold min-w-[150px]">' + escapeHtml(r.kategori) + detail + '</td>' +
-        '<td class="text-[10px] font-extrabold whitespace-nowrap ' + color + '">' + sign + ' Rp ' + parseInt(r.nominal || 0).toLocaleString('id-ID') + '</td></tr>';
+        '<td class="text-[10px] font-extrabold whitespace-nowrap ' + color + '"><div class="flex flex-col items-end gap-1"><span>' + sign + ' Rp ' + parseInt(r.nominal || 0).toLocaleString('id-ID') + '</span>' + tombolHapus + '</div></td></tr>';
     }).join('');
   }
 }
+window.deleteKasHistory = async function(recordId) {
+  const role = (activeUser.role || '').toLowerCase();
+  if (role !== 'admin' && role !== 'bendahara') {
+    window.showToast('Anda tidak memiliki izin menghapus transaksi Buku Kas.', 'error');
+    return;
+  }
+
+  const rec = recordsKas.find(function(r) {
+    return String(r.record_id || r.__backendId || '') === String(recordId || '');
+  });
+  if (!rec) {
+    window.showToast('Transaksi tidak ditemukan. Muat ulang data Buku Kas.', 'error');
+    return;
+  }
+
+  // Entri otomatis mempunyai marker ke catatan iuran sumber di Keuangan Santri.
+  const catatanKas = String(rec.keterangan || '');
+  const markerAwal = catatanKas.indexOf('[AUTO-IURAN:');
+  const markerAkhir = markerAwal > -1 ? catatanKas.indexOf(']', markerAwal) : -1;
+  const autoSourceId = markerAkhir > markerAwal
+    ? catatanKas.slice(markerAwal + 12, markerAkhir).trim()
+    : '';
+  const sourceIuran = autoSourceId
+    ? recordsKeu.find(function(r) {
+        return String(r.record_id || r.__backendId || '') === autoSourceId;
+      })
+    : null;
+
+  if (autoSourceId && !sourceIuran) {
+    window.showToast('Sumber iuran tidak ditemukan. Transaksi tidak dihapus agar tidak muncul kembali otomatis.', 'error', 5000);
+    return;
+  }
+
+  const detailKonfirmasi = [
+    'Hapus transaksi Buku Kas ini?',
+    'Tanggal: ' + formatDate(rec.date),
+    'Kategori: ' + String(rec.kategori || '-'),
+    'Nominal: Rp ' + parseInt(rec.nominal || 0).toLocaleString('id-ID'),
+    autoSourceId
+      ? 'Catatan iuran santri tetap tersimpan. Hanya salinannya di Buku Kas yang dihapus dan tidak dibuat ulang otomatis.'
+      : 'Data transaksi ini akan dihapus dari Buku Kas.'
+  ].join('\n');
+  if (!confirm(detailKonfirmasi)) return;
+
+  // Tandai sumber iuran terlebih dahulu agar sinkronisasi harian tidak membuatnya lagi.
+  if (sourceIuran) {
+    const keteranganLama = String(sourceIuran.keterangan || '').trim();
+    if (keteranganLama.indexOf(IURAN_KAS_SYNC_DISABLED) === -1) {
+      const sourceUpdate = Object.assign({}, sourceIuran, {
+        keterangan: (keteranganLama ? keteranganLama + ' ' : '') + IURAN_KAS_SYNC_DISABLED
+      });
+      const hasilTanda = await window.appSdk.update('KeuanganSantri', sourceUpdate);
+      if (!hasilTanda || !hasilTanda.isOk) {
+        window.showToast('Gagal menandai sumber iuran. Transaksi Buku Kas belum dihapus.', 'error', 5000);
+        return;
+      }
+      sourceIuran.keterangan = sourceUpdate.keterangan;
+    }
+  }
+
+  const hasilHapus = await window.appSdk.delete('BukuKas', rec);
+  if (!hasilHapus || !hasilHapus.isOk) {
+    window.showToast('Transaksi gagal dihapus. Silakan coba lagi.', 'error');
+    return;
+  }
+
+  await window.appSdk.init(handler, false);
+  renderKasDashboard();
+  renderKasChart();
+  window.showToast('Transaksi berhasil dihapus dari riwayat Buku Kas.', 'success');
+};
+
 function populateKasKategori() {
   const jenis = document.getElementById('kas-jenis') ? document.getElementById('kas-jenis').value : 'Pemasukan';
   const sel = document.getElementById('kas-kategori');
