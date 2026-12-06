@@ -515,6 +515,10 @@ window.appSdk = {
       const res = await window.gas.getAllAppState({ fetchAll: fetchAll, role: role, names: names, guru: guru });
       window.updateLoading(80, 'Memproses...');
       handler.onDataChanged(res);
+      if (role === 'bendahara') {
+        window.updateLoading(90, 'Menyinkronkan iuran hari ini ke Buku Kas...');
+        await sinkronkanIuranHariIniKeBukuKas();
+      }
       window.updateLoading(100, 'Selesai');
       setTimeout(function() { window.hideLoading(); }, 300);
       return { isOk: true };
@@ -797,6 +801,105 @@ const handler = {
     try { renderGuruDashboard(); } catch (e) {}
   }
 };
+
+// Sinkronisasi khusus iuran bulanan dari Keuangan Santri ke Buku Kas.
+// Penanda sumber disimpan di keterangan agar proses ulang tidak membuat entri ganda.
+let iuranKasSyncPromise = null;
+
+function iuranKasSudahTercatat(iuran, marker) {
+  const tanggal = String(iuran.date || '').slice(0, 10);
+  const nominal = Number(iuran.nominal) || 0;
+  const nama = normalizeName(iuran.child_name || '').toLowerCase();
+  const periode = String(iuran.iuran_range || '').trim().toLowerCase();
+
+  return recordsKas.some(function(r) {
+    const keterangan = String(r.keterangan || '');
+    if (marker && keterangan.indexOf(marker) > -1) return true;
+
+    // Cegah duplikasi bila Bendahara sebelumnya sudah mencatat manual dengan
+    // nama santri dan periode iuran yang sama di Buku Kas.
+    const kategori = String(r.kategori || '').trim().toLowerCase();
+    const tanggalKas = String(r.date || '').slice(0, 10);
+    const catatan = keterangan.toLowerCase();
+    const kategoriIuran = kategori.indexOf('iuran') > -1 || kategori.indexOf('spp') > -1;
+    return kategoriIuran &&
+      String(r.jenis || '') === 'Pemasukan' &&
+      tanggalKas === tanggal &&
+      (Number(r.nominal) || 0) === nominal &&
+      !!nama && catatan.indexOf(nama) > -1 &&
+      (!periode || catatan.indexOf(periode) > -1);
+  });
+}
+
+async function catatIuranBulananDiBukuKas(iuran) {
+  if ((activeUser.role || '').toLowerCase() !== 'bendahara') return { isOk: true, skipped: true };
+  if (String(iuran.kategori || '').trim() !== 'Iuran Bulanan') return { isOk: true, skipped: true };
+
+  const sourceId = String(iuran.record_id || iuran.__backendId || '').trim();
+  const nominal = Math.round(Number(iuran.nominal) || 0);
+  const tanggal = String(iuran.date || '').trim();
+  if (!sourceId || !tanggal || nominal <= 0) return { isOk: false };
+
+  const marker = '[AUTO-IURAN:' + sourceId + ']';
+  if (iuranKasSudahTercatat(iuran, marker)) return { isOk: true, duplicate: true };
+
+  const namaSantri = String(iuran.child_name || '').trim();
+  const periode = String(iuran.iuran_range || '').trim();
+  const detail = 'Iuran Bulanan - ' + namaSantri +
+    (periode ? ' - ' + periode : '') + ' ' + marker;
+  const recordKas = {
+    date: tanggal,
+    jenis: 'Pemasukan',
+    kategori: 'Iuran Bulanan',
+    nominal: nominal,
+    keterangan: detail,
+    input_by: iuran.input_by || activeUser.username || 'bendahara'
+  };
+
+  const hasil = await window.appSdk.create('BukuKas', recordKas);
+  if (!hasil || !hasil.isOk) return { isOk: false };
+  recordsKas.push(recordKas);
+  return { isOk: true, created: true };
+}
+
+async function sinkronkanIuranHariIniKeBukuKas() {
+  if ((activeUser.role || '').toLowerCase() !== 'bendahara') return { added: 0, failed: 0 };
+  if (iuranKasSyncPromise) return iuranKasSyncPromise;
+
+  iuranKasSyncPromise = (async function() {
+    const hariIni = getLocalDateString();
+    const daftarIuran = recordsKeu.filter(function(r) {
+      return String(r.kategori || '').trim() === 'Iuran Bulanan' &&
+        String(r.date || '').slice(0, 10) === hariIni;
+    });
+    let added = 0;
+    let failed = 0;
+
+    for (const iuran of daftarIuran) {
+      const hasil = await catatIuranBulananDiBukuKas(iuran);
+      if (hasil.created) added++;
+      else if (!hasil.isOk) failed++;
+    }
+
+    if (added > 0) {
+      if (document.getElementById('kas-screen').classList.contains('active')) {
+        renderKasDashboard();
+        renderKasChart();
+      }
+      window.showToast(added + ' iuran hari ini otomatis masuk Buku Kas.', 'success', 4000);
+    }
+    if (failed > 0) {
+      window.showToast(failed + ' iuran belum berhasil masuk Buku Kas. Akan dicoba lagi saat data dimuat.', 'error', 5000);
+    }
+    return { added: added, failed: failed, total: daftarIuran.length };
+  })();
+
+  try {
+    return await iuranKasSyncPromise;
+  } finally {
+    iuranKasSyncPromise = null;
+  }
+}
 
 function renderWaliDashboard() {
   const children = (activeUser.nama_terkait || '').split(',').map(function(s) { return normalizeName(s); });
@@ -2444,15 +2547,27 @@ document.getElementById('btn-simpan-keu').addEventListener('click', async functi
   }
   const btn = document.getElementById('btn-simpan-keu');
   setSaving(btn, true);
-  const res = await window.appSdk.create('KeuanganSantri', {
+  const recordKeuangan = {
     date: d + 'T12:00:00+07:00', unit: u, kelas: k, child_name: c, kategori: kat,
     nominal: nom, keterangan: ket, iuran_range: iuranRange, input_by: activeUser.username
-  });
+  };
+  const res = await window.appSdk.create('KeuanganSantri', recordKeuangan);
+  let hasilKas = { isOk: true };
+  if (res.isOk && kat === 'Iuran Bulanan' && (activeUser.role || '').toLowerCase() === 'bendahara') {
+    hasilKas = await catatIuranBulananDiBukuKas(recordKeuangan);
+  }
   setSaving(btn, false);
   if (res.isOk) {
     document.getElementById('keu-nominal').value = '';
     document.getElementById('keu-ket').value = '';
-    window.celebrate('Transaksi tersimpan! 💵');
+    if (kat === 'Iuran Bulanan' && (activeUser.role || '').toLowerCase() === 'bendahara' && !hasilKas.isOk) {
+      setStatus('keu-status', 'Iuran tersimpan, tetapi Buku Kas belum berhasil diperbarui. Sistem akan mencoba ulang saat data dimuat.', true);
+      window.showToast('Iuran tersimpan. Pencatatan Buku Kas akan dicoba ulang otomatis.', 'error', 4500);
+    } else {
+      window.celebrate(kat === 'Iuran Bulanan' && (activeUser.role || '').toLowerCase() === 'bendahara'
+        ? 'Iuran tersimpan dan otomatis masuk Buku Kas! 💵'
+        : 'Transaksi tersimpan! 💵');
+    }
     window.appSdk.init(handler, false);
   } else {
     setStatus('keu-status', 'Gagal.', true);
