@@ -2531,8 +2531,32 @@ if (gpUnit) {
   });
 }
 
+function updateSaldoTabunganInput() {
+  const kategori = document.getElementById('keu-kategori').value;
+  const namaSantri = document.getElementById('keu-child-select').value;
+  const panel = document.getElementById('keu-saldo-tabungan-preview');
+  const nilai = document.getElementById('keu-saldo-tabungan-value');
+  if (!panel || !nilai) return;
+
+  const tampilkan = kategori === 'Tabungan Masuk' && !!namaSantri;
+  panel.classList.toggle('is-hidden', !tampilkan);
+  if (!tampilkan) return;
+
+  let saldo = 0;
+  recordsKeu.filter(function(r) { return r.child_name === namaSantri; }).forEach(function(r) {
+    const jenis = String(r.kategori || '').trim();
+    const nominal = parseFloat(r.nominal) || 0;
+    if (jenis === 'Tabungan Masuk') saldo += nominal;
+    if (jenis === 'Tarik Tabungan') saldo -= nominal;
+  });
+  nilai.textContent = 'Rp ' + saldo.toLocaleString('id-ID');
+}
+
+document.getElementById('keu-child-select').addEventListener('change', updateSaldoTabunganInput);
+
 document.getElementById('keu-kategori').addEventListener('change', function(e) {
   document.getElementById('iuran-range-container').classList.toggle('is-hidden', e.target.value !== 'Iuran Bulanan');
+  updateSaldoTabunganInput();
 });
 
 document.getElementById('btn-simpan-keu').addEventListener('click', async function() {
