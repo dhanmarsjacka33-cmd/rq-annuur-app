@@ -112,11 +112,21 @@ function getLocalDateString() {
 
 function normalizeName(str) {
   if (!str) return '';
-  // Hapus karakter tak terlihat & spasi berlebih
-  let s = str.toString().replace(/[^a-zA-Z0-9\s,\.']/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
-  if (s.startsWith('m ')) s = 'muhammad ' + s.substring(2);
-  else if (s.startsWith('m. ')) s = 'muhammad ' + s.substring(3);
-  return s.split(' ').map(function(w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  // Samakan Unicode, hilangkan aksen/karakter tak terlihat, dan jadikan tanda baca
+  // (misalnya tanda hubung, titik, koma) sebagai pemisah kata, bukan penghapus kata.
+  let s = String(str).normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const words = s ? s.split(' ') : [];
+  // Pertahankan aturan singkatan "M." / "M" = "Muhammad".
+  if (words[0] === 'm') words[0] = 'muhammad';
+  return words.map(function(w) {
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ');
 }
 
 function formatStandardName(str) {
