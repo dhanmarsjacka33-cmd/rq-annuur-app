@@ -778,7 +778,11 @@ const handler = {
         child_name: r.child_name ? normalizeName(r.child_name) : ''
       });
     });
-    recordsKeu = payload.keuSantri || [];
+    recordsKeu = (payload.keuSantri || []).map(function(r) {
+      return Object.assign({}, r, {
+        child_name: r.child_name ? normalizeName(r.child_name) : ''
+      });
+    });
     recordsKas = payload.bukuKas || [];
     recordsKategori = payload.masterKategori || [];
     recordsFoto = payload.fotoSantri || [];
