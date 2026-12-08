@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const appSource = fs.readFileSync('docs/app.js', 'utf8');
 const htmlSource = fs.readFileSync('docs/index.html', 'utf8');
+const serviceWorkerSource = fs.readFileSync('docs/sw.js', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildProfiles, selectRows, normalizeName } = require('../docs/student-profile.js');
