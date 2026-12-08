@@ -20,7 +20,8 @@ test('role and sheet authorization is enforced in the backend', () => {
 });
 
 test('password migration and session expiry are implemented', () => {
-  assert.match(source, /V55\$/);
+  assert.match(source, /V55PBKDF2/);
+  assert.match(source, /SECURITY_PBKDF2_ITERATIONS_V55 = 10000/);
   assert.match(source, /securityHashPasswordV55\(password\)/);
   assert.match(source, /Date\.now\(\) - Number\(saved\.created\) > ttlMs/);
 });
