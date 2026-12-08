@@ -1101,7 +1101,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <button type="button" class="back-button self-start rounded-full icon-btn"><i data-lucide="arrow-left"></i></button>
   <h1 class="mt-5 font-extrabold text-2xl text-gray-800 flex items-center gap-2">🔍 <span>Audit Keuangan</span></h1>
   <p class="text-xs mb-4 font-bold" style="color:var(--text-muted)">Jejak perubahan data keuangan.</p>
-  <button id="btn-refresh-audit" class="w-full bg-gray-800 text-white py-2 rounded-xl text-xs font-bold mb-4">🔄 Refresh</button>
+  <button id="btn-refresh-audit" class="w-full bg-gray-800 text-white py-2 rounded-xl text-xs font-bold mb-3">🔄 Refresh Riwayat</button>
+  <div class="rounded-2xl border p-3 mb-4" style="background:var(--card);border-color:var(--border)">
+    <h2 class="font-extrabold text-sm mb-1">🧮 Pemeriksaan Konsistensi Data</h2>
+    <p class="text-[10px] mb-3" style="color:var(--text-muted)">Pemeriksaan hanya membaca data. Temuan adalah tanda untuk ditinjau, bukan perintah menghapus transaksi.</p>
+    <button id="btn-check-integrity" class="w-full bg-teal-700 text-white py-2 rounded-xl text-xs font-bold mb-3">🔍 Periksa Data Keuangan</button>
+    <div id="integrity-summary"></div>
+    <div id="integrity-details" class="space-y-2"></div>
+  </div>
   <div id="audit-list" class="space-y-2"></div>
 </section>
 
@@ -1283,6 +1290,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 </template>
 
 <script src="api.js"></script>
+<script src="finance-integrity.js"></script>
 <script src="app.js"></script>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js').catch(function() {}); }); }</script>
 </body>
