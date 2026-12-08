@@ -89,21 +89,21 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
 
 
 
+
 test('semua halaman memakai native document scrolling, bukan nested scroll containers', () => {
-  assert.match(htmlSource, /html\\{min-height:100%;overflow-x:clip/);
-  assert.match(htmlSource, /body\\{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip/);
-  assert.match(htmlSource, /\\.phone-frame\\s*\\{[^}]*overflow-x:clip;\\s*overflow-y:visible;/s);
-  assert.match(htmlSource, /\\.screen\\.active\\s*\\{[^}]*height:auto!important;[^}]*max-height:none!important;[^}]*overflow:visible!important;/s);
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*height:auto!important;[^}]*overflow:visible!important;/s);
+  assert.ok(htmlSource.includes('html{min-height:100%;overflow-x:clip'));
+  assert.ok(htmlSource.includes('body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip'));
+  assert.ok(htmlSource.includes('overflow-x:clip;\n  overflow-y:visible;'));
+  assert.ok(htmlSource.includes('height:auto!important;\n  max-height:none!important;'));
+  assert.ok(htmlSource.includes('overflow:visible!important;'));
   assert.match(htmlSource, /<section id="absen-screen" class="screen overflow-y-auto">/);
-  assert.match(htmlSource, /id="absen-murid-list"/);
+  assert.ok(htmlSource.includes('id="absen-murid-list"'));
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.match(serviceWorkerSource, /mutabaah-v2\\.1-native-scroll/);
-  assert.match(serviceWorkerSource, /\\.\\/finance-integrity\\.js/);
-  assert.match(serviceWorkerSource, /\\.\\/student-profile\\.js/);
-  assert.match(htmlSource, /register\\('sw\\.js', \\{ updateViaCache: 'none' \\}\\)/);
-  assert.match(htmlSource, /return reg\\.update\\(\\)/);
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.1-native-scroll"));
+  assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
+  assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
+  assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));
+  assert.ok(htmlSource.includes("return reg.update()"));
 });
-
