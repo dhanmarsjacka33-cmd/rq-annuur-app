@@ -30,6 +30,7 @@ window.openMenuSheet = function() {
   let html = '';
 
   const menus = [
+    { id: 'open-profil-santri', icon: '🧒', label: 'Profil Santri', roles: ['wali', 'guru', 'admin', 'bendahara'] },
     { id: 'open-manage', icon: '👥', label: 'Data Master', roles: ['admin', 'bendahara'] },
     { id: 'open-keu-santri', icon: '🪙', label: 'Keuangan', roles: ['admin', 'bendahara'] },
     { id: 'open-kas', icon: '🏦', label: 'Buku Kas', roles: ['admin', 'bendahara'] },
@@ -111,22 +112,7 @@ function getLocalDateString() {
 }
 
 function normalizeName(str) {
-  if (!str) return '';
-  // Samakan Unicode, hilangkan aksen/karakter tak terlihat, dan jadikan tanda baca
-  // (misalnya tanda hubung, titik, koma) sebagai pemisah kata, bukan penghapus kata.
-  let s = String(str).normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
-    .toLowerCase()
-    .replace(/[\p{P}\p{S}]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const words = s ? s.split(' ') : [];
-  // Pertahankan aturan singkatan "M." / "M" = "Muhammad".
-  if (words[0] === 'm') words[0] = 'muhammad';
-  return words.map(function(w) {
-    return w.charAt(0).toUpperCase() + w.slice(1);
-  }).join(' ');
+  return window.RQUtils ? window.RQUtils.normalizeName(str) : String(str || '').trim();
 }
 
 function formatStandardName(str) {
