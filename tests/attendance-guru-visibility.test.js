@@ -45,6 +45,7 @@ test('kalender hanya menawarkan guru yang masih aktif pada master santri', () =>
   const activeList = section(frontend, 'function getUniqueActiveGurus()', 'function formatMonthYear');
   assert.match(activeList, /String\(r\.type \|\| ''\)\.trim\(\) !== ''/);
   assert.match(activeList, /if \(!r\.child_name \|\| !r\.unit \|\| !r\.kelas \|\| !r\.guru\) return/);
+  assert.match(activeList, /formatStandardName\(String\(r\.guru\)\.trim\(\)\)/);
   assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
 });
 
@@ -58,7 +59,7 @@ test('penggajian tetap menyediakan nama dari riwayat absensi, termasuk guru nona
 test('pencocokan nama guru mempertahankan perbedaan gelar akademik', () => {
   const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
   assert.match(key, /replace\(\/\[\^a-z0-9\]\+\/g, ' '\)/);
-  assert.doesNotMatch(key, /(?:replace|match)\([^\n]*(?:s\\?\\.?p\\.?d|m\\?\\.?p\\.?d)/i);
+  assert.doesNotMatch(key, /s\\.?pd|m\\.?pd/i);
 });
 
 test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {
