@@ -24,7 +24,7 @@ function doPost(e) {
 
 ## Perubahan perilaku penting
 
-- Password lama dalam bentuk teks biasa akan diubah menjadi hash HMAC-SHA-256 dengan salt unik saat akun berhasil login pertama kali setelah pemasangan.
+- Password lama dalam bentuk teks biasa akan diubah menjadi PBKDF2-HMAC-SHA256 dengan 10.000 iterasi, salt unik, dan pepper di Script Properties pada login berhasil pertama kali. Format HMAC sementara `V55$...` juga dapat diverifikasi lalu dinaikkan ke PBKDF2.
 - Token sesi lama tetap dapat dipakai sampai kedaluwarsa selama user masih ada di sheet `Akun`; sesi maksimum satu jam dihitung dari waktu dibuat.
 - Peran dan nama terkait dibaca ulang dari sheet `Akun` pada setiap permintaan. Nilai `role`, `names`, dan `guru` dari browser tidak lagi dijadikan sumber kewenangan.
 - Wali hanya menerima data santri yang namanya tercantum pada kolom `Nama_Terkait`, termasuk data keuangan, foto, dan pencapaian milik anak yang terhubung.
