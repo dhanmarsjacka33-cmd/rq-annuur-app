@@ -28,7 +28,8 @@ function doPost(e) {
 - Token sesi lama tetap dapat dipakai sampai kedaluwarsa selama user masih ada di sheet `Akun`; sesi maksimum satu jam dihitung dari waktu dibuat.
 - Peran dan nama terkait dibaca ulang dari sheet `Akun` pada setiap permintaan. Nilai `role`, `names`, dan `guru` dari browser tidak lagi dijadikan sumber kewenangan.
 - Wali hanya menerima data santri yang namanya tercantum pada kolom `Nama_Terkait`, termasuk data keuangan, foto, dan pencapaian milik anak yang terhubung.
-- Guru tidak dapat mengakses endpoint keuangan; perubahan data Guru dibatasi pada jenis catatan pembelajaran/absensi dan catatan yang terkait kelasnya.
+- Guru tidak dapat mengakses endpoint keuangan; daftar riwayat, foto, dan pencapaian juga dibatasi ke kelas yang ditugaskan. Penulisan setoran/poin/absensi murid diperiksa terhadap master santri dan kelas Guru di sheet `Data`.
+- Guru tidak dapat memaksa melewati validasi duplikat absen dengan mengirim `force_override`; override hanya tersedia bagi peran admin/bendahara.
 - Hanya admin/bendahara yang dapat mengakses data keuangan, audit keuangan, upload foto, dan rekap gaji.
 - Jika sheet `Akun` belum ada, file ini hanya membuat header kosong. Tidak ada username/password bawaan yang dibuat otomatis. Admin harus mengisi akun secara manual.
 
