@@ -1731,15 +1731,63 @@ window.renderGuruDashboard = function() {
   try { renderGuruRekapMinggu(); } catch(e) {}
 };
 
+// Kunci pencocokan guru: abaikan perbedaan kapitalisasi, aksen, dan tanda baca.
+function attendanceTeacherKey(value) {
+  return String(value || '').normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Gabungkan guru dari master/riwayat akademik DAN riwayat AbsensiGuru.
+// Ini menjaga guru lama tetap bisa dipilih untuk kalender dan penggajian.
+function getUniqueAbsensiGurus() {
+  const map = new Map();
+  const names = records.map(function(r) { return r && r.guru ? r.guru : ''; })
+    .concat(recordsAbsensiGuru.map(function(r) { return r && r.guru ? r.guru : ''; }));
+  names.forEach(function(name) {
+    const label = normalizeName(String(name || '').trim());
+    const key = attendanceTeacherKey(label);
+    if (key && !map.has(key)) map.set(key, label);
+  });
+  return Array.from(map.values()).sort(function(x, y) { return x.localeCompare(y, 'id'); });
+}
+
+function attendanceDateKey(value) {
+  const raw = String(value || '').trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const local = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (local) {
+    const day = Number(local[1]), month = Number(local[2]), year = Number(local[3]);
+    const check = new Date(year, month - 1, day);
+    if (check.getFullYear() === year && check.getMonth() === month - 1 && check.getDate() === day) {
+      return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    }
+  }
+  const parsed = new Date(raw);
+  if (isNaN(parsed.getTime())) return '';
+  return parsed.getFullYear() + '-' +
+    String(parsed.getMonth() + 1).padStart(2, '0') + '-' +
+    String(parsed.getDate()).padStart(2, '0');
+}
+
 function updateBendaharaTeacherDropdown() {
-  const tList = getUniqueActiveGurus();
-  const html = '<option value="">-- Pilih Guru --</option>' + tList.map(function(t) { return '<option value="' + t + '">' + t + '</option>'; }).join('');
+  const activeList = getUniqueActiveGurus();
+  const salaryList = getUniqueAbsensiGurus();
+  const makeOptions = function(list) {
+    return '<option value="">-- Pilih Guru --</option>' + list.map(function(t) {
+      return '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>';
+    }).join('');
+  };
   const a = document.getElementById('salary-teacher-select');
-  if (a) a.innerHTML = html;
+  if (a) a.innerHTML = makeOptions(salaryList);
   const b = document.getElementById('izin-guru-nama');
-  if (b) b.innerHTML = html;
+  if (b) b.innerHTML = makeOptions(activeList);
   const c = document.getElementById('gp-guru-nama');
-  if (c) c.innerHTML = html;
+  if (c) c.innerHTML = makeOptions(activeList);
 }
 
 document.getElementById('btn-absen-masuk-guru').addEventListener('click', function() {
@@ -1979,7 +2027,7 @@ function initKalenderGuru() {
   const role = activeUser.role.toLowerCase();
   kalenderState.month = new Date().toISOString().slice(0, 7);
   if (role === 'bendahara') {
-    const guruList = Array.from(new Set(records.filter(function(r) { return r.guru; }).map(function(r) { return r.guru; }))).sort();
+    const guruList = getUniqueAbsensiGurus();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) {
       sel.innerHTML = '<option value="">-- Semua Guru --</option>' + guruList.map(function(g) { return '<option value="' + g + '">' + g + '</option>'; }).join('');
@@ -2000,13 +2048,14 @@ function renderKalenderGuru() {
   const month = kalenderState.month || new Date().toISOString().slice(0, 7);
   document.getElementById('kalender-guru-title').textContent = guru || 'Semua Guru';
   document.getElementById('kalender-guru-month').textContent = new Date(month + '-01').toLocaleString('id-ID', { month: 'long', year: 'numeric' });
+  const selectedGuruKey = attendanceTeacherKey(guru);
   const data = recordsAbsensiGuru.filter(function(a) {
-    if (guru && a.guru !== guru) return false;
-    return a.date.startsWith(month);
+    if (selectedGuruKey && attendanceTeacherKey(a.guru) !== selectedGuruKey) return false;
+    return attendanceDateKey(a.date).slice(0, 7) === month;
   });
   const statusMap = {};
   data.forEach(function(a) {
-    const day = a.date.slice(0, 10);
+    const day = attendanceDateKey(a.date);
     if (!statusMap[day]) statusMap[day] = { count: 0, total: 0, sesi: [] };
     statusMap[day].count++;
     statusMap[day].total += parseInt(a.total_fee) || 0;

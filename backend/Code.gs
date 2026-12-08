@@ -383,6 +383,29 @@ function updateAbsenGuru(payload) {
   sheet.getRange(targetRow, 1, 1, rowData.length).setValues([rowData]);
   return { sukses: true, record_id: targetId, total_fee: r.total_fee };
 }
+// Ubah tanggal dari Google Sheets menjadi YYYY-MM-DD tanpa menggeser hari akibat UTC.
+function normalizeAbsensiDateV55(value, timeZone) {
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return Utilities.formatDate(value, timeZone || 'Asia/Jakarta', 'yyyy-MM-dd');
+  }
+  var raw = String(value == null ? '' : value).trim();
+  if (!raw) return '';
+  var iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  // Format teks lokal Indonesia: DD/MM/YYYY, DD-MM-YYYY, atau DD.MM.YYYY.
+  var local = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (local) {
+    var day = Number(local[1]), month = Number(local[2]), year = Number(local[3]);
+    var check = new Date(year, month - 1, day);
+    if (check.getFullYear() === year && check.getMonth() === month - 1 && check.getDate() === day) {
+      return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    }
+  }
+  var parsed = new Date(raw);
+  if (isNaN(parsed.getTime())) return '';
+  return Utilities.formatDate(parsed, timeZone || 'Asia/Jakarta', 'yyyy-MM-dd');
+}
+
 function getKalenderGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -390,6 +413,7 @@ function getKalenderGuru(payload) {
   const rows = sheet.getDataRange().getValues();
   if (rows.length <= 1) return { sukses: true, data: [] };
   const h = rows[0];
+  const timeZone = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta';
   const iD = h.indexOf('date'), iG = h.indexOf('guru'), iS = h.indexOf('sesi');
   const iP1 = h.indexOf('posisi_1_peran'), iK1 = h.indexOf('posisi_1_kelas'), iT1 = h.indexOf('posisi_1_tarif');
   const iP2 = h.indexOf('posisi_2_peran'), iK2 = h.indexOf('posisi_2_kelas'), iT2 = h.indexOf('posisi_2_tarif');
@@ -398,8 +422,9 @@ function getKalenderGuru(payload) {
   const gF = payload.guru || '', mF = payload.month || '';
   const out = [];
   for (let i = 1; i < rows.length; i++) {
-    const rd = rows[i][iD].toString();
-    if (gF && rows[i][iG] !== gF) continue;
+    const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
+    if (!rd) continue;
+    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
     if (mF && !rd.startsWith(mF)) continue;
     out.push({
       date: rd, guru: rows[i][iG], sesi: rows[i][iS],
@@ -419,6 +444,7 @@ function getRekapGaji(payload) {
   const rows = sheet.getDataRange().getValues();
   if (rows.length <= 1) return { sukses: true, totalSesi: 0, totalFee: 0, perPosisi: {}, sesiDetail: [] };
   const h = rows[0];
+  const timeZone = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta';
   const iD = h.indexOf('date'), iG = h.indexOf('guru'), iS = h.indexOf('sesi');
   const iP1 = h.indexOf('posisi_1_peran'), iK1 = h.indexOf('posisi_1_kelas'), iT1 = h.indexOf('posisi_1_tarif');
   const iP2 = h.indexOf('posisi_2_peran'), iK2 = h.indexOf('posisi_2_kelas'), iT2 = h.indexOf('posisi_2_tarif');
@@ -428,8 +454,9 @@ function getRekapGaji(payload) {
   const sesiDetail = [];
   let totalSesi = 0, totalFee = 0;
   for (let i = 1; i < rows.length; i++) {
-    const rd = rows[i][iD].toString().split('T')[0];
-    if (gF && rows[i][iG] !== gF) continue;
+    const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
+    if (!rd) continue;
+    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
     if (sD && rd < sD) continue;
     if (eD && rd > eD) continue;
     totalSesi++;
@@ -546,7 +573,12 @@ function getAllAppState(payload) {
       const obj = {};
       for (let j = 0; j < h.length; j++) {
         let v = data[i][j];
-        if (v instanceof Date) v = v.toISOString();
+        if (v instanceof Date) {
+          // Kirim tanggal absensi sebagai tanggal lokal Sheet, bukan ISO UTC.
+          v = sheetName === 'AbsensiGuru' && h[j] === 'date'
+            ? Utilities.formatDate(v, ss.getSpreadsheetTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd')
+            : v.toISOString();
+        }
         obj[h[j]] = v;
       }
       obj.__backendId = obj.record_id;
@@ -593,9 +625,9 @@ function getAllAppState(payload) {
   } else if (role === 'guru') {
     res.keuSantri = [];
     res.bukuKas = [];
-    const gName = (payload.guru || '').toString().toLowerCase().trim();
+    const gName = securityNormalizeNameV55(payload.guru || '');
     res.absensiGuru = fetchSimple('AbsensiGuru').filter(function(a) {
-      return (a.guru || '').toString().toLowerCase().trim() === gName;
+      return securityNormalizeNameV55(a.guru || '') === gName;
     });
     res.kontakWali = {};
   } else {
