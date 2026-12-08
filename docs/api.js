@@ -49,7 +49,8 @@ window.gas = {
   updateAbsenGuru: function(p) { return gasCall('updateAbsenGuru', p); },
   getKalenderGuru: function(p) { return gasCall('getKalenderGuru', p); },
   getRekapGaji: function(p) { return gasCall('getRekapGaji', p); },
-  getAuditKeuangan: function(p) { return gasCall('getAuditKeuangan', p); }
+  getAuditKeuangan: function(p) { return gasCall('getAuditKeuangan', p); },
+  getAuditIntegritasKeuangan: function() { return gasCall('getAuditIntegritasKeuangan', {}); }
 };
 
 window.showLoading = function(text, percent) {
