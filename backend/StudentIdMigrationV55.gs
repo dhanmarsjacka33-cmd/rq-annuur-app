@@ -224,3 +224,12 @@ function applyStudentIdMigrationV55(confirmation) {
     lock.releaseLock();
   }
 }
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    studentIdNormalizeNameV55: studentIdNormalizeNameV55,
+    studentIdMigrationCollectV55: studentIdMigrationCollectV55,
+    previewStudentIdMigrationV55: previewStudentIdMigrationV55,
+    applyStudentIdMigrationV55: applyStudentIdMigrationV55
+  };
+}
