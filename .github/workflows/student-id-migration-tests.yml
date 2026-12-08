@@ -1,0 +1,26 @@
+name: Student ID migration preview tests
+
+on:
+  pull_request:
+    paths:
+      - 'backend/StudentIdMigrationV55.gs'
+      - 'tests/student-id-migration-v55.test.js'
+      - '.github/workflows/student-id-migration-tests.yml'
+  push:
+    branches:
+      - feature/student-id-migration-preview
+    paths:
+      - 'backend/StudentIdMigrationV55.gs'
+      - 'tests/student-id-migration-v55.test.js'
+      - '.github/workflows/student-id-migration-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check --input-type=commonjs < backend/StudentIdMigrationV55.gs
+      - run: node --test tests/student-id-migration-v55.test.js
