@@ -406,6 +406,7 @@ function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
 
 function securityTeacherSanitizeAttendanceRatesV55(record) {
   var copy = Object.assign({}, record || {});
+  var positionCount = 0;
   var rates = {
     'Wali PAUDQU': 30000,
     'Pendamping PAUDQU': 20000,
@@ -427,6 +428,7 @@ function securityTeacherSanitizeAttendanceRatesV55(record) {
       throw new Error('Peran absensi tidak terdaftar: ' + role);
     }
     var expected = rates[role];
+    if (!isReplacement) positionCount++;
     if (!isReplacement && role === 'Bimbel') {
       var count = Number(copy[studentCountKey] || 1);
       if (!Number.isInteger(count) || count < 1 || count > 50) {
@@ -450,6 +452,7 @@ function securityTeacherSanitizeAttendanceRatesV55(record) {
   }
   validatePosition('pengganti_peran', 'pengganti_kelas', 'pengganti_tarif', 'pengganti_murid', true);
   validatePosition('pengganti_2_peran', 'pengganti_2_kelas', 'pengganti_2_tarif', 'pengganti_2_murid', true);
+  if (positionCount > 2) throw new Error('Maksimal dua posisi utama per sesi.');
   return copy;
 }
 
