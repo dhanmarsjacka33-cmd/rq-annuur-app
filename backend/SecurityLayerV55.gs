@@ -266,6 +266,66 @@ function securityTeacherOwnsClassV55(record, session) {
   return false;
 }
 
+function securityTeacherOwnsStudentRecordV55(record, session) {
+  if (!record || !session || !session.nama_terkait) return false;
+  if (String(record.type || '').trim() === 'Absensi' &&
+      String(record.attendance_type || '') === 'guru' &&
+      !record.child_name) {
+    return securityNormalizeNameV55(record.guru) === securityNormalizeNameV55(session.nama_terkait);
+  }
+  if (!record.child_name || !securityTeacherOwnsClassV55(record, session)) return false;
+
+  var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
+  if (!sheet || sheet.getLastRow() <= 1) return false;
+  var rows = sheet.getDataRange().getValues();
+  var headers = securityHeaderMapV55(rows[0]);
+  var iType = headers.type, iChild = headers.child_name, iUnit = headers.unit, iKelas = headers.kelas;
+  if ([iType, iChild, iUnit, iKelas].some(function (i) { return i === undefined; })) return false;
+  var targetName = securityNormalizeNameV55(record.child_name);
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][iType] || '').trim()) continue;
+    if (securityNormalizeNameV55(rows[i][iChild]) !== targetName) continue;
+    if (String(rows[i][iUnit] || '').trim() !== String(record.unit || '').trim()) continue;
+    if (String(rows[i][iKelas] || '').trim() !== String(record.kelas || '').trim()) continue;
+    return true;
+  }
+  return false;
+}
+
+function securityTeacherAssignedClassesV55(session) {
+  var classes = {};
+  var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
+  if (!sheet || sheet.getLastRow() <= 1) return classes;
+  var rows = sheet.getDataRange().getValues();
+  var headers = securityHeaderMapV55(rows[0]);
+  var iType = headers.type, iGuru = headers.guru, iUnit = headers.unit, iKelas = headers.kelas;
+  if ([iType, iGuru, iUnit, iKelas].some(function (i) { return i === undefined; })) return classes;
+  var teacher = securityNormalizeNameV55(session.nama_terkait);
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][iType] || '').trim()) continue;
+    if (securityNormalizeNameV55(rows[i][iGuru]) !== teacher) continue;
+    var unit = String(rows[i][iUnit] || '').trim();
+    var kelas = String(rows[i][iKelas] || '').trim();
+    if (unit && kelas) classes[unit + '|' + kelas] = true;
+  }
+  return classes;
+}
+
+function securityFilterTeacherDataV55(state, session) {
+  var assigned = securityTeacherAssignedClassesV55(session);
+  var teacherName = securityNormalizeNameV55(session.nama_terkait);
+  state.data = (state.data || []).filter(function (row) {
+    var type = String(row.type || '').trim();
+    if (type.indexOf('Master') === 0 || type === 'Aturan Poin') return true;
+    if (type === '' && row.guru) {
+      return securityNormalizeNameV55(row.guru) === teacherName;
+    }
+    if (!row.unit || !row.kelas) return false;
+    return !!assigned[String(row.unit).trim() + '|' + String(row.kelas).trim()];
+  });
+  return state;
+}
+
 function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
   if (!record || !session || !session.nama_terkait) return false;
   var targetId = String(record.record_id || record.__backendId || '');
@@ -275,7 +335,6 @@ function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
   var idIndex = headers.record_id;
-  var guruIndex = headers.guru;
   if (idIndex === undefined) return false;
   for (var i = 1; i < rows.length; i++) {
     if (String(rows[i][idIndex] || '') !== targetId) continue;
@@ -284,14 +343,9 @@ function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
     if (sheetName === 'AbsensiGuru') {
       return securityNormalizeNameV55(saved.guru) === securityNormalizeNameV55(session.nama_terkait);
     }
-    if (guruIndex !== undefined &&
-        securityNormalizeNameV55(saved.guru) === securityNormalizeNameV55(session.nama_terkait)) return true;
-    if (String(saved.type || '') === 'Absensi' &&
-        String(saved.attendance_type || '') === 'murid' &&
-        securityTeacherOwnsClassV55(saved, session)) return true;
-    if (String(saved.type || '') === 'Poin' &&
-        securityTeacherOwnsClassV55(saved, session)) return true;
-    return false;
+    if (String(sheetName) !== 'Data') return false;
+    return securityTeacherCanWriteDataV55(saved) &&
+      securityTeacherOwnsStudentRecordV55(saved, session);
   }
   return false;
 }
@@ -375,6 +429,7 @@ function secureHandleRequestV55(e, method) {
 
       case 'getAllAppState':
         result = securitySafeAppStateV55(payload, session);
+        if (session.role === 'guru') result = securityFilterTeacherDataV55(result, session);
         break;
 
       case 'saveSheetData': {
@@ -382,6 +437,7 @@ function secureHandleRequestV55(e, method) {
         if (sheetName === 'AbsensiGuru' || !securityAllowedSheetsV55(action, sheetName, session.role)) return securityJsonV55(securityRoleErrorV55());
         var record = securityPrepareDataRecordV55(sheetName, payload.record, session);
         if (!record) return securityJsonV55(securityRoleErrorV55());
+        if (session.role === 'guru' && sheetName === 'Data' && !securityTeacherOwnsStudentRecordV55(record, session)) return securityJsonV55(securityRoleErrorV55());
         result = saveSheetData(sheetName, record);
         break;
       }
@@ -394,6 +450,7 @@ function secureHandleRequestV55(e, method) {
         for (var b = 0; b < inputRecords.length; b++) {
           var prepared = securityPrepareDataRecordV55(batchSheet, inputRecords[b], session);
           if (!prepared) return securityJsonV55(securityRoleErrorV55());
+          if (session.role === 'guru' && batchSheet === 'Data' && !securityTeacherOwnsStudentRecordV55(prepared, session)) return securityJsonV55(securityRoleErrorV55());
           preparedRecords.push(prepared);
         }
         result = saveBatchData(batchSheet, preparedRecords);
@@ -408,6 +465,7 @@ function secureHandleRequestV55(e, method) {
         }
         var updateRecord = securityPrepareDataRecordV55(updateSheet, payload.record, session);
         if (!updateRecord) return securityJsonV55(securityRoleErrorV55());
+        if (session.role === 'guru' && updateSheet === 'Data' && !securityTeacherOwnsStudentRecordV55(updateRecord, session)) return securityJsonV55(securityRoleErrorV55());
         result = updateSheetData(updateSheet, updateRecord);
         break;
       }
