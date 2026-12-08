@@ -49,18 +49,19 @@ test('hak administrasi melekat pada Bendahara, bukan role terpisah', () => {
 });
 
 test('frontend tidak memakai admin sebagai role terpisah dan menampilkan label peran', () => {
-  assert.doesNotMatch(appSource, /roles:\\s*\\[[^\\]]*['"]admin['"]/);
-  assert.doesNotMatch(appSource, /role\\s*(?:===|!==)\\s*['"]admin['"]/);
-  assert.doesNotMatch(htmlSource, /data-roles="[^"]*\\badmin\\b/);
+  assert.equal(appSource.includes("roles: ['admin'"), false);
+  assert.equal(appSource.includes("role === 'admin'"), false);
+  assert.equal(htmlSource.includes('data-roles="guru,admin'), false);
+  assert.equal(htmlSource.includes('data-roles="wali,guru,admin'), false);
   assert.match(appSource, /BENDAHARA · ADMIN/);
-  assert.match(htmlSource, /id="user-role-badge"/);
+  assert.equal(htmlSource.includes('id="user-role-badge"'), true);
 });
 
 test('penyempurnaan UI mendukung area sentuh, safe area, dan reduced motion', () => {
-  assert.match(htmlSource, /\.role-badge/);
-  assert.match(htmlSource, /min-height:46px/);
-  assert.match(htmlSource, /env\\(safe-area-inset-bottom\\)/);
-  assert.match(htmlSource, /prefers-reduced-motion/);
+  assert.equal(htmlSource.includes('.role-badge'), true);
+  assert.equal(htmlSource.includes('min-height:46px'), true);
+  assert.equal(htmlSource.includes('env(safe-area-inset-bottom)'), true);
+  assert.equal(htmlSource.includes('prefers-reduced-motion'), true);
 });
 
 test('request dispatcher derives sessions from server-side account data', () => {
