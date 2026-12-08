@@ -558,6 +558,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <button id="open-bendahara"></button>
     <button id="open-fotoupload"></button>
     <button id="open-audit"></button>
+    <button id="open-profile"></button>
     <button id="open-keu-santri"></button>
     <button id="open-kas"></button>
     <button id="open-penagihan"></button>
@@ -849,6 +850,28 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       </div>
       <p id="kat-status" class="text-xs font-bold text-center mt-2"></p>
     </div>
+  </div>
+</section>
+
+<section id="student-profile-screen" class="screen overflow-y-auto">
+  <button type="button" class="back-button self-start rounded-full icon-btn"><i data-lucide="arrow-left"></i></button>
+  <div class="mt-5 mb-4">
+    <h1 class="font-extrabold text-2xl flex items-center gap-2">👤 <span>Profil Santri</span></h1>
+    <p class="text-xs mt-1 font-bold" style="color:var(--text-muted)">Ringkasan akademik, kehadiran, poin, dan keuangan dalam satu halaman.</p>
+  </div>
+  <div class="rounded-2xl border p-3 mb-4 space-y-3" style="background:var(--card);border-color:var(--border)">
+    <div>
+      <label for="profile-search" class="block text-xs font-bold mb-1">Cari nama santri</label>
+      <input id="profile-search" class="field text-sm" placeholder="Ketik nama santri...">
+    </div>
+    <div>
+      <label for="profile-select" class="block text-xs font-bold mb-1">Pilih santri</label>
+      <select id="profile-select" class="field text-sm"><option value="">Memuat daftar santri...</option></select>
+    </div>
+    <button id="profile-refresh" type="button" class="w-full rounded-xl py-2 text-xs font-bold" style="background:var(--bg);border:1px solid var(--border)">🔄 Muat ulang data</button>
+  </div>
+  <div id="profile-body" class="space-y-3">
+    <p class="text-xs text-center py-5" style="color:var(--text-muted)">Pilih nama santri untuk melihat profilnya.</p>
   </div>
 </section>
 
@@ -1283,6 +1306,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 </template>
 
 <script src="api.js"></script>
+<script src="student-profile.js"></script>
 <script src="app.js"></script>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js').catch(function() {}); }); }</script>
 </body>
