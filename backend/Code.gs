@@ -549,13 +549,7 @@ function getAllAppState(payload) {
       const obj = {};
       for (let j = 0; j < h.length; j++) {
         let v = data[i][j];
-        if (v instanceof Date) {
-          // Untuk AbsensiGuru, kirim tanggal lokal Sheet agar kalender browser
-          // tidak menggeser tanggal karena konversi UTC.
-          v = sheetName === 'AbsensiGuru' && h[j] === 'date'
-            ? Utilities.formatDate(v, ss.getSpreadsheetTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd')
-            : v.toISOString();
-        }
+        if (v instanceof Date) v = v.toISOString();
         obj[h[j]] = v;
       }
       if (!obj.record_id) {
