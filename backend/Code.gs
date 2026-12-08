@@ -406,6 +406,14 @@ function normalizeAbsensiDateV55(value, timeZone) {
   return Utilities.formatDate(parsed, timeZone || 'Asia/Jakarta', 'yyyy-MM-dd');
 }
 
+// Alias nama hanya untuk guru yang telah dikonfirmasi pengguna sebagai orang yang sama.
+// Nama lain tetap dibandingkan lengkap (termasuk gelar) sampai memiliki guru_id.
+function normalizeTeacherIdentityV55(value) {
+  var normalized = securityNormalizeNameV55(value);
+  var base = normalized.replace(/(?:\\s+(?:(?:s|m)\\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
+  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+}
+
 function getKalenderGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -424,7 +432,7 @@ function getKalenderGuru(payload) {
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
+    if (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)) continue;
     if (mF && !rd.startsWith(mF)) continue;
     out.push({
       date: rd, guru: rows[i][iG], sesi: rows[i][iS],
@@ -456,7 +464,7 @@ function getRekapGaji(payload) {
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
+    if (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)) continue;
     if (sD && rd < sD) continue;
     if (eD && rd > eD) continue;
     totalSesi++;
