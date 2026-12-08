@@ -314,6 +314,21 @@ function securityTeacherAssignedClassesV55(session) {
 function securityFilterTeacherDataV55(state, session) {
   var assigned = securityTeacherAssignedClassesV55(session);
   var teacherName = securityNormalizeNameV55(session.nama_terkait);
+  var allowedStudents = {};
+  var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
+  if (sheet && sheet.getLastRow() > 1) {
+    var rows = sheet.getDataRange().getValues();
+    var headers = securityHeaderMapV55(rows[0]);
+    var iType = headers.type, iChild = headers.child_name, iUnit = headers.unit, iKelas = headers.kelas;
+    if ([iType, iChild, iUnit, iKelas].every(function (i) { return i !== undefined; })) {
+      for (var i = 1; i < rows.length; i++) {
+        if (String(rows[i][iType] || '').trim()) continue;
+        var classKey = String(rows[i][iUnit] || '').trim() + '|' + String(rows[i][iKelas] || '').trim();
+        var child = securityNormalizeNameV55(rows[i][iChild]);
+        if (assigned[classKey] && child) allowedStudents[child] = true;
+      }
+    }
+  }
   state.data = (state.data || []).filter(function (row) {
     var type = String(row.type || '').trim();
     if (type.indexOf('Master') === 0 || type === 'Aturan Poin') return true;
@@ -322,6 +337,12 @@ function securityFilterTeacherDataV55(state, session) {
     }
     if (!row.unit || !row.kelas) return false;
     return !!assigned[String(row.unit).trim() + '|' + String(row.kelas).trim()];
+  });
+  state.fotoSantri = (state.fotoSantri || []).filter(function (row) {
+    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
+  });
+  state.pencapaian = (state.pencapaian || []).filter(function (row) {
+    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   return state;
 }
@@ -494,7 +515,10 @@ function secureHandleRequestV55(e, method) {
       case 'simpanAbsenGuru': {
         if (!securityRequireRoleV55(session, ['admin', 'bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var absenPayload = Object.assign({}, payload, { record: Object.assign({}, payload.record || {}) });
-        if (session.role === 'guru') absenPayload.record.guru = session.nama_terkait || session.username;
+        if (session.role === 'guru') {
+          absenPayload.record.guru = session.nama_terkait || session.username;
+          delete absenPayload.record.force_override;
+        }
         absenPayload.record.input_by = session.username;
         result = simpanAbsenGuru(absenPayload);
         break;
@@ -508,6 +532,7 @@ function secureHandleRequestV55(e, method) {
             return securityJsonV55(securityRoleErrorV55());
           }
           updateAbsenPayload.record.guru = session.nama_terkait || session.username;
+          delete updateAbsenPayload.record.force_override;
         }
         updateAbsenPayload.record.input_by = session.username;
         result = updateAbsenGuru(updateAbsenPayload);
