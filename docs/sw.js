@@ -1,10 +1,12 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.0';
+const CACHE = 'mutabaah-v2.1-native-scroll';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './api.js',
+  './finance-integrity.js',
+  './student-profile.js',
   './manifest.json'
 ];
 
