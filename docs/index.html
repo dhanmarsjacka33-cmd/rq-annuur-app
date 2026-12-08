@@ -207,6 +207,37 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 }
 
 @media print{body *{visibility:hidden}#raport-cetak,#raport-cetak *,#slip-gaji-printout,#slip-gaji-printout *{visibility:visible}#raport-cetak,#slip-gaji-printout{position:absolute;left:0;top:0;width:100%}.bottom-nav{display:none!important}@page{margin:10mm}}
+
+/* Penyempurnaan antarmuka: keterbacaan, area sentuh, dan layar kecil */
+.role-badge{display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:4px 9px;border:1px solid var(--border);border-radius:999px;background:var(--border-soft);color:var(--text-muted);font-size:10px;font-weight:900;letter-spacing:.06em;line-height:1.2}
+.role-badge[data-role="bendahara"]{background:#e8f7ed;border-color:#b7e4c7;color:#166534}
+.role-badge[data-role="guru"]{background:#e5f3fb;border-color:#b9dceb;color:#07566a}
+.role-badge[data-role="wali"]{background:#fff4d6;border-color:#f5dda0;color:#805000}
+[data-theme="dark"] .role-badge{background:#1b333d;border-color:var(--border);color:var(--text)}
+[data-theme="dark"] .role-badge[data-role="bendahara"]{background:#163529;border-color:#285b40;color:#b8f0c8}
+[data-theme="dark"] .role-badge[data-role="guru"]{background:#153744;border-color:#28586b;color:#b8e9fa}
+[data-theme="dark"] .role-badge[data-role="wali"]{background:#3a3020;border-color:#66512a;color:#ffe5a6}
+#user-greeting{font-family:Quicksand,Nunito,sans-serif;font-size:clamp(1.1rem,3vw,1.3rem);line-height:1.2;overflow-wrap:anywhere}
+#today-date{font-size:12px;line-height:1.4}
+.field{min-height:46px;font-size:16px}
+.nav-item{min-height:46px;font-size:10px;gap:4px}
+.nav-item span{font-size:10px}
+.icon-btn{width:42px;height:42px}
+.menu-card{min-height:82px}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.screen{overscroll-behavior-y:contain;scroll-behavior:smooth}
+.bottom-nav{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+@media(max-width:520px){
+  body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+  .screen{padding:22px 18px calc(88px + env(safe-area-inset-bottom))}
+  .bottom-nav{padding-top:6px}
+  .nav-item{min-width:0}
+}
+@media(min-width:521px){.screen{padding-top:30px}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
 </style>
 </head>
 <body>
@@ -437,6 +468,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
         <p class="font-bold text-xs text-[#06d6a0]">Assalamu'alaikum,</p>
         <h1 id="user-greeting" class="mt-0.5 font-extrabold text-lg"></h1>
         <p id="today-date" class="mt-0.5 text-[10px] font-bold" style="color:var(--text-muted)"></p>
+      <span id="user-role-badge" class="role-badge" aria-label="Peran akun"></span>
       </div>
     </div>
     <div class="flex gap-2">
@@ -1294,9 +1326,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 
 <nav id="bottom-nav" class="bottom-nav">
   <button class="nav-item active" data-nav="dashboard-screen"><i data-lucide="home" width="22"></i><span>Beranda</span></button>
-  <button class="nav-item" data-nav="mutabaah-screen" data-roles="guru,admin,bendahara"><i data-lucide="book-open" width="22"></i><span>Setoran</span></button>
-  <button class="nav-item" data-nav="absen-screen" data-roles="guru,admin,bendahara"><i data-lucide="check-circle" width="22"></i><span>Absen</span></button>
-  <button class="nav-item" data-nav="report-screen" data-roles="wali,guru,admin,bendahara"><i data-lucide="bar-chart-3" width="22"></i><span>Raport</span></button>
+  <button class="nav-item" data-nav="mutabaah-screen" data-roles="guru,bendahara"><i data-lucide="book-open" width="22"></i><span>Setoran</span></button>
+  <button class="nav-item" data-nav="absen-screen" data-roles="guru,bendahara"><i data-lucide="check-circle" width="22"></i><span>Absen</span></button>
+  <button class="nav-item" data-nav="report-screen" data-roles="wali,guru,bendahara"><i data-lucide="bar-chart-3" width="22"></i><span>Raport</span></button>
   <button class="nav-item" onclick="window.openMenuSheet()"><i data-lucide="menu" width="22"></i><span>Menu</span></button>
 </nav>
 

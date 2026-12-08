@@ -6,6 +6,63 @@ const vm = require('node:vm');
 const crypto = require('node:crypto');
 
 const source = fs.readFileSync(path.join(__dirname, '../backend/SecurityLayerV55.gs'), 'utf8');
+const integratedSource = fs.readFileSync(path.join(__dirname, '../backend/Code.gs'), 'utf8');
+const appSource = fs.readFileSync(path.join(__dirname, '../docs/app.js'), 'utf8');
+const htmlSource = fs.readFileSync(path.join(__dirname, '../docs/index.html'), 'utf8');
+
+
+function createIntegratedContext() {
+  const properties = { SHEET_URL: 'https://example.invalid/spreadsheet' };
+  const context = {
+    PropertiesService: {
+      getScriptProperties() {
+        return {
+          getProperty(key) { return properties[key] || null; },
+          setProperty(key, value) { properties[key] = value; },
+          deleteProperty(key) { delete properties[key]; }
+        };
+      }
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(integratedSource, context);
+  return context;
+}
+
+test('Code.gs produksi hanya menerima tiga role resmi', () => {
+  const context = createIntegratedContext();
+  assert.deepEqual(Array.from(context.SECURITY_ALLOWED_ROLES_V55), ['bendahara', 'guru', 'wali']);
+  assert.equal(context.securityNormalizeRoleV55('Bendahara'), 'bendahara');
+  assert.equal(context.securityNormalizeRoleV55('GURU'), 'guru');
+  assert.equal(context.securityNormalizeRoleV55('Wali'), 'wali');
+  assert.equal(context.securityNormalizeRoleV55('admin'), '');
+  assert.equal(context.securityNormalizeRoleV55('administrator'), '');
+});
+
+test('hak administrasi melekat pada Bendahara, bukan role terpisah', () => {
+  const context = createIntegratedContext();
+  assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'BukuKas', 'bendahara'), true);
+  assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'BukuKas', 'guru'), false);
+  assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'Data', 'guru'), true);
+  assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'Data', 'wali'), false);
+  assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'BukuKas', 'admin'), false);
+});
+
+test('frontend tidak memakai admin sebagai role terpisah dan menampilkan label peran', () => {
+  assert.equal(appSource.includes("roles: ['admin'"), false);
+  assert.equal(appSource.includes("role === 'admin'"), false);
+  assert.equal(htmlSource.includes('data-roles="guru,admin'), false);
+  assert.equal(htmlSource.includes('data-roles="wali,guru,admin'), false);
+  assert.match(appSource, /BENDAHARA · ADMIN/);
+  assert.equal(htmlSource.includes('id="user-role-badge"'), true);
+});
+
+test('penyempurnaan UI mendukung area sentuh, safe area, dan reduced motion', () => {
+  assert.equal(htmlSource.includes('.role-badge'), true);
+  assert.equal(htmlSource.includes('min-height:46px'), true);
+  assert.equal(htmlSource.includes('env(safe-area-inset-bottom)'), true);
+  assert.equal(htmlSource.includes('prefers-reduced-motion'), true);
+});
 
 test('request dispatcher derives sessions from server-side account data', () => {
   assert.match(source, /function secureHandleRequestV55/);
@@ -16,7 +73,7 @@ test('request dispatcher derives sessions from server-side account data', () => 
 test('role and sheet authorization is enforced in the backend', () => {
   assert.match(source, /function securityAllowedSheetsV55/);
   assert.match(source, /securityAllowedSheetsV55\(action, sheetName, session\.role\)/);
-  assert.match(source, /securityRequireRoleV55\(session, \['admin', 'bendahara'\]\)/);
+  assert.match(source, /securityRequireRoleV55\(session, \['bendahara'\]\)/);
 });
 
 test('password migration and session expiry are implemented', () => {
@@ -77,7 +134,7 @@ test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser'
 });
 
 test('Wali tidak memiliki endpoint tulis log aktivitas', () => {
-  assert.match(source, /case 'logAktivitas':[\s\S]*?securityRequireRoleV55\(session, \['admin', 'bendahara', 'guru'\]\)/);
+  assert.match(source, /case 'logAktivitas':[\s\S]*?securityRequireRoleV55\(session, \['bendahara', 'guru'\]\)/);
 });
 
 

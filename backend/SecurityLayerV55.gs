@@ -46,6 +46,13 @@ function securityHeaderMapV55(headers) {
   return map;
 }
 
+var SECURITY_ALLOWED_ROLES_V55 = ['bendahara', 'guru', 'wali'];
+
+function securityNormalizeRoleV55(value) {
+  var role = String(value || '').trim().toLowerCase();
+  return SECURITY_ALLOWED_ROLES_V55.indexOf(role) > -1 ? role : '';
+}
+
 function securityAccountByUsernameV55(username) {
   var sheet = securityAccountSheetV55();
   var data = sheet.getDataRange().getValues();
@@ -64,7 +71,7 @@ function securityAccountByUsernameV55(username) {
     return {
       row: i + 1,
       username: current,
-      role: String(data[i][iRole] || '').trim().toLowerCase(),
+      role: securityNormalizeRoleV55(data[i][iRole]),
       nama_terkait: iName === undefined ? '' : String(data[i][iName] || '').trim(),
       headers: headers,
       sheet: sheet
@@ -200,7 +207,7 @@ function securityValidateSessionV55(token) {
   // Peran dan nama selalu dibaca ulang dari Akun, bukan dipercaya dari browser
   // atau dari isi token lama.
   var account = securityAccountByUsernameV55(saved.username);
-  if (!account || ['admin', 'bendahara', 'guru', 'wali'].indexOf(account.role) === -1) {
+  if (!account || SECURITY_ALLOWED_ROLES_V55.indexOf(account.role) === -1) {
     props.deleteProperty(key);
     return null;
   }
@@ -217,7 +224,7 @@ function securityLoginV55(username, password) {
   if (!account) {
     return { sukses: false, pesan: 'Username atau password salah.' };
   }
-  if (['admin', 'bendahara', 'guru', 'wali'].indexOf(account.role) === -1) {
+  if (SECURITY_ALLOWED_ROLES_V55.indexOf(account.role) === -1) {
     return { sukses: false, pesan: 'Peran akun tidak valid. Hubungi administrator.' };
   }
 
@@ -258,8 +265,8 @@ function securityNormalizeChildrenV55(value) {
 }
 
 function securityAllowedSheetsV55(action, sheetName, role) {
-  var financeRoles = ['admin', 'bendahara'];
-  var teachingRoles = ['admin', 'bendahara', 'guru'];
+  var financeRoles = ['bendahara'];
+  var teachingRoles = ['bendahara', 'guru'];
   if (sheetName === 'Data' || sheetName === 'AbsensiGuru') {
     return teachingRoles.indexOf(role) > -1;
   }
@@ -648,17 +655,17 @@ function secureHandleRequestV55(e, method) {
       }
 
       case 'uploadFoto':
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara'])) return securityJsonV55(securityRoleErrorV55());
         result = uploadFoto(payload);
         break;
 
       case 'logAktivitas':
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         result = logAktivitas(Object.assign({}, payload, { user: session.username }));
         break;
 
       case 'simpanAbsenGuru': {
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var absenPayload = Object.assign({}, payload, { record: Object.assign({}, payload.record || {}) });
         if (session.role === 'guru') {
           absenPayload.record.guru = session.nama_terkait || session.username;
@@ -674,7 +681,7 @@ function secureHandleRequestV55(e, method) {
       }
 
       case 'updateAbsenGuru': {
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var updateAbsenPayload = Object.assign({}, payload, { record: Object.assign({}, payload.record || {}) });
         if (session.role === 'guru') {
           if (!securityTeacherOwnsExistingRecordV55('AbsensiGuru', updateAbsenPayload.record, session)) {
@@ -693,7 +700,7 @@ function secureHandleRequestV55(e, method) {
       }
 
       case 'getKalenderGuru': {
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var kalenderPayload = Object.assign({}, payload);
         if (session.role === 'guru') kalenderPayload.guru = session.nama_terkait || session.username;
         result = getKalenderGuru(kalenderPayload);
@@ -701,12 +708,12 @@ function secureHandleRequestV55(e, method) {
       }
 
       case 'getRekapGaji':
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara'])) return securityJsonV55(securityRoleErrorV55());
         result = getRekapGaji(payload);
         break;
 
       case 'getAuditKeuangan':
-        if (!securityRequireRoleV55(session, ['admin', 'bendahara'])) return securityJsonV55(securityRoleErrorV55());
+        if (!securityRequireRoleV55(session, ['bendahara'])) return securityJsonV55(securityRoleErrorV55());
         result = getAuditKeuangan({ limit: Math.min(200, Math.max(1, Number(payload.limit) || 100)) });
         break;
 

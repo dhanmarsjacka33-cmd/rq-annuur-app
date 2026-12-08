@@ -30,14 +30,14 @@ window.openMenuSheet = function() {
   let html = '';
 
   const menus = [
-    { id: 'open-manage', icon: '👥', label: 'Data Master', roles: ['admin', 'bendahara'] },
-    { id: 'open-keu-santri', icon: '🪙', label: 'Keuangan', roles: ['admin', 'bendahara'] },
-    { id: 'open-kas', icon: '🏦', label: 'Buku Kas', roles: ['admin', 'bendahara'] },
-    { id: 'open-penagihan', icon: '📢', label: 'Penagihan', roles: ['admin', 'bendahara'] },
-    { id: 'open-bendahara', icon: '💰', label: 'Penggajian', roles: ['admin', 'bendahara'] },
-    { id: 'open-fotoupload', icon: '📸', label: 'Foto & Pencapaian', roles: ['admin', 'bendahara'] },
-    { id: 'open-audit', icon: '🔍', label: 'Audit Keuangan', roles: ['admin', 'bendahara'] },
-    { id: 'open-profile', icon: '👤', label: 'Profil Santri', roles: ['admin', 'bendahara', 'wali'] }
+    { id: 'open-manage', icon: '👥', label: 'Data Master', roles: ['bendahara'] },
+    { id: 'open-keu-santri', icon: '🪙', label: 'Keuangan', roles: ['bendahara'] },
+    { id: 'open-kas', icon: '🏦', label: 'Buku Kas', roles: ['bendahara'] },
+    { id: 'open-penagihan', icon: '📢', label: 'Penagihan', roles: ['bendahara'] },
+    { id: 'open-bendahara', icon: '💰', label: 'Penggajian', roles: ['bendahara'] },
+    { id: 'open-fotoupload', icon: '📸', label: 'Foto & Pencapaian', roles: ['bendahara'] },
+    { id: 'open-audit', icon: '🔍', label: 'Audit Keuangan', roles: ['bendahara'] },
+    { id: 'open-profile', icon: '👤', label: 'Profil Santri', roles: ['bendahara', 'wali'] }
   ];
 
   menus.forEach(m => {
@@ -441,7 +441,7 @@ function updateFabVisibility() {
   const fab = document.getElementById('fab-point');
   if (!fab) return;
   const role = (activeUser.role || '').toLowerCase();
-  const allowed = ['guru', 'bendahara', 'admin'].indexOf(role) > -1;
+  const allowed = ['guru', 'bendahara'].indexOf(role) > -1;
   const loginActive = document.getElementById('login-screen').classList.contains('active');
   fab.style.display = (allowed && !loginActive) ? 'flex' : 'none';
 }
@@ -480,6 +480,12 @@ document.getElementById('teacher-action-poin').addEventListener('click', functio
 });
 
 function processRoleUI(role) {
+  const roleBadge = document.getElementById('user-role-badge');
+  if (roleBadge) {
+    const roleLabels = { bendahara: 'BENDAHARA · ADMIN', guru: 'GURU', wali: 'WALI MURID' };
+    roleBadge.textContent = roleLabels[role] || 'AKUN';
+    roleBadge.dataset.role = role || 'unknown';
+  }
   ['menu-container','guru-attendance-card','teacher-workspace','open-bendahara','open-kas','open-keu-santri','open-penagihan','open-fotoupload','open-audit','report-filters','history-section','wali-dashboard'].forEach(function(id) {
     const el = document.getElementById(id);
     if (el) el.classList.add('is-hidden');
@@ -491,19 +497,19 @@ function processRoleUI(role) {
     const mc = document.getElementById('menu-container');
     if (mc) mc.classList.add('is-hidden');
   } else {
-    // Tampilkan menu grid untuk Guru/Admin/Bendahara
+    // Tampilkan menu grid untuk Guru/Bendahara
     ['menu-container','report-filters','history-section'].forEach(function(id) { document.getElementById(id).classList.remove('is-hidden'); });
     
     if (role === 'guru') {
       // Tampilkan kartu absensi guru
       document.getElementById('guru-attendance-card').classList.remove('is-hidden');
       document.getElementById('teacher-workspace').classList.remove('is-hidden');
-      // Sembunyikan menu admin dari dashboard guru (dipindah ke menu sheet)
+      // Sembunyikan menu Bendahara dari dashboard guru (dipindah ke menu sheet)
       ['open-bendahara','open-kas','open-keu-santri','open-penagihan','open-fotoupload','open-audit','open-manage'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
       });
-    } else if (role === 'bendahara' || role === 'admin') {
+    } else if (role === 'bendahara') {
       ['open-bendahara','open-kas','open-keu-santri','open-penagihan','open-fotoupload','open-audit','guru-attendance-card'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) el.classList.remove('is-hidden');
@@ -1972,7 +1978,7 @@ async function afterAbsenSuccess() {
 function initKalenderGuru() {
   const role = activeUser.role.toLowerCase();
   kalenderState.month = new Date().toISOString().slice(0, 7);
-  if (role === 'bendahara' || role === 'admin') {
+  if (role === 'bendahara') {
     const guruList = Array.from(new Set(records.filter(function(r) { return r.guru; }).map(function(r) { return r.guru; }))).sort();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) {
@@ -2765,7 +2771,7 @@ function renderKasDashboard() {
 }
 window.deleteKasHistory = async function(recordId) {
   const role = (activeUser.role || '').toLowerCase();
-  if (role !== 'admin' && role !== 'bendahara') {
+  if (role !== 'bendahara') {
     window.showToast('Anda tidak memiliki izin menghapus transaksi Buku Kas.', 'error');
     return;
   }
@@ -3831,7 +3837,7 @@ function loadStudentProfileData() {
     return;
   }
 
-  if (role !== 'wali' && role !== 'admin' && role !== 'bendahara') {
+  if (role !== 'wali' && role !== 'bendahara') {
     status.innerHTML = '<p class="text-xs text-center py-5" style="color:var(--text-muted)">Profil tidak tersedia untuk peran ini.</p>';
     return;
   }
