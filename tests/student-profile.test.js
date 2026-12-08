@@ -60,3 +60,11 @@ test('akun Wali hanya membangun profil untuk nama yang ditautkan dan menandai ta
     { child_name: 'Anak Tidak Terdaftar', type: 'Setoran Jilid' }
   ]).length, 0);
 });
+
+test('daftar tertaut kosong menghasilkan nol profil, bukan seluruh santri', () => {
+  const profiles = buildProfiles([
+    { child_name: 'Alya Putri', unit: 'TPQ', kelas: 'A', type: '' },
+    { child_name: 'Bima Hasan', unit: 'TPQ', kelas: 'B', type: '' }
+  ], []);
+  assert.equal(profiles.length, 0);
+});
