@@ -1734,9 +1734,8 @@ window.renderGuruDashboard = function() {
   try { renderGuruRekapMinggu(); } catch(e) {}
 };
 
-// Kunci pencocokan nama guru: normalisasi kapitalisasi, aksen, dan tanda baca,
-// tetapi pertahankan token gelar (S.Pd, M.Pd, S.Ag, dan seterusnya).
-// Dua nama dengan gelar berbeda tidak boleh otomatis digabung sebelum ada guru_id.
+// Kunci nama guru: normalisasi kapitalisasi, aksen, dan tanda baca.
+// Gelar dipertahankan kecuali alias yang secara khusus sudah dikonfirmasi pengguna.
 function attendanceTeacherKey(value) {
   const normalized = String(value || '').normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
