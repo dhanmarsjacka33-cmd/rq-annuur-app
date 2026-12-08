@@ -40,8 +40,14 @@ function destroySession(token) {
   if (token) PropertiesService.getScriptProperties().deleteProperty('sess_' + token);
 }
 
-function hashPassword(pwd) {
-  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pwd)
+function hashPasswordLegacy_(pwd) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(pwd))
+    .map(function(b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); })
+    .join('');
+}
+
+function hashPassword(pwd, salt) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(salt || '') + ':' + String(pwd))
     .map(function(b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); })
     .join('');
 }
@@ -55,6 +61,7 @@ function checkAndInitSheets() {
     akun = ss.insertSheet('Akun');
     akun.appendRow(['Username','Password','Role','Nama_Terkait','Nomor_WA']);
   }
+  initSheet(ss, 'Akun', ['Username','Password','Role','Nama_Terkait','Nomor_WA','Password_Salt']);
   initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id']);
   initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by','student_id']);
   initSheet(ss, 'BukuKas', ['record_id','date','jenis','kategori','nominal','keterangan','input_by']);
@@ -198,13 +205,13 @@ function handleRequest(e) {
 
 function normalizeStudentName_(value) {
   return String(value || '').normalize('NFKD')
-    .replace(/\\p{M}/gu, '')
-    .replace(/[\\u200B-\\u200D\\u2060\\uFEFF]/g, '')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
     .toLowerCase()
-    .replace(/[\\p{P}\\p{S}]+/gu, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^m\\s+/, 'muhammad ');
+    .replace(/^m\s+/, 'muhammad ');
 }
 
 function canEditSheet_(role, sheetName) {
@@ -262,47 +269,75 @@ function writeAudit(user, aksi, sheetName, recordId, dataLama, dataBaru) {
 }
 
 
+function dateKeyForAudit_(value) {
+  if (value instanceof Date) return Utilities.formatDate(value, 'Asia/Jakarta', 'yyyy-MM-dd');
+  return String(value || '').slice(0, 10);
+}
+
 function getAuditIntegritasKeuangan() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const sh = ss.getSheetByName('KeuanganSantri');
-  if (!sh || sh.getLastRow() <= 1) return { sukses: true, data: [], jumlah: 0 };
-  const vals = sh.getDataRange().getValues(), h = vals[0];
-  const idx = function(name) { return h.indexOf(name); };
-  const groups = {};
   const suspects = [];
-  for (let i = 1; i < vals.length; i++) {
-    const name = normalizeStudentName_(vals[i][idx('child_name')]);
-    const category = String(vals[i][idx('kategori')] || '').trim().toLowerCase();
-    const date = String(vals[i][idx('date')] || '').slice(0, 10);
-    const amount = Number(vals[i][idx('nominal')]) || 0;
-    const period = String(vals[i][idx('iuran_range')] || '').trim().toLowerCase();
+  const financeSheet = ss.getSheetByName('KeuanganSantri');
+  const financeRows = financeSheet ? financeSheet.getDataRange().getValues() : [];
+  const fh = financeRows.length ? financeRows[0] : [];
+  const fi = function(name) { return fh.indexOf(name); };
+  const groups = {};
+  const iuranRows = [];
+  for (let i = 1; i < financeRows.length; i++) {
+    const name = normalizeStudentName_(financeRows[i][fi('child_name')]);
+    const category = String(financeRows[i][fi('kategori')] || '').trim().toLowerCase();
+    const date = dateKeyForAudit_(financeRows[i][fi('date')]);
+    const amount = Number(financeRows[i][fi('nominal')]) || 0;
+    const period = String(financeRows[i][fi('iuran_range')] || '').trim().toLowerCase();
     if (!name || !category || !date || !amount) continue;
     const key = [name, category, date, amount, period].join('|');
     if (!groups[key]) groups[key] = [];
     groups[key].push({
-      record_id: vals[i][idx('record_id')],
-      child_name: vals[i][idx('child_name')],
-      kategori: vals[i][idx('kategori')],
-      date: date, nominal: amount, iuran_range: vals[i][idx('iuran_range')]
+      record_id: financeRows[i][fi('record_id')],
+      child_name: financeRows[i][fi('child_name')],
+      kategori: financeRows[i][fi('kategori')],
+      date: date, nominal: amount, iuran_range: financeRows[i][fi('iuran_range')]
     });
+    if (category === 'iuran bulanan') iuranRows.push(groups[key][groups[key].length - 1]);
   }
   Object.keys(groups).forEach(function(key) {
-    if (groups[key].length > 1) {
-      suspects.push({
-        type: 'DUGAAN_DUPLIKAT',
-        sheet: 'KeuanganSantri',
-        count: groups[key].length,
-        child_name: groups[key][0].child_name,
-        detail: groups[key][0].kategori + ' ' + groups[key][0].date + ' Rp ' + groups[key][0].nominal.toLocaleString('id-ID'),
-        records: groups[key]
-      });
-    }
+    if (groups[key].length > 1) suspects.push({
+      type: 'DUGAAN_DUPLIKAT', sheet: 'KeuanganSantri', count: groups[key].length,
+      child_name: groups[key][0].child_name,
+      detail: groups[key][0].kategori + ' ' + groups[key][0].date + ' Rp ' + groups[key][0].nominal.toLocaleString('id-ID'),
+      records: groups[key]
+    });
   });
+
+  // Periksa entri Buku Kas yang benar-benar identik; hasil tetap berupa dugaan.
+  const kasSheet = ss.getSheetByName('BukuKas');
+  if (kasSheet && kasSheet.getLastRow() > 1) {
+    const kv = kasSheet.getDataRange().getValues(), kh = kv[0];
+    const ki = function(name) { return kh.indexOf(name); };
+    const kasGroups = {};
+    for (let i = 1; i < kv.length; i++) {
+      const date = dateKeyForAudit_(kv[i][ki('date')]);
+      const jenis = String(kv[i][ki('jenis')] || '').trim().toLowerCase();
+      const kategori = String(kv[i][ki('kategori')] || '').trim().toLowerCase();
+      const nominal = Number(kv[i][ki('nominal')]) || 0;
+      const keterangan = String(kv[i][ki('keterangan')] || '').trim().toLowerCase();
+      if (!date || !jenis || !nominal || !keterangan) continue;
+      const key = [date, jenis, kategori, nominal, keterangan].join('|');
+      if (!kasGroups[key]) kasGroups[key] = [];
+      kasGroups[key].push({ record_id: kv[i][ki('record_id')], date: date, jenis: jenis, kategori: kategori, nominal: nominal, keterangan: keterangan });
+    }
+    Object.keys(kasGroups).forEach(function(key) {
+      if (kasGroups[key].length > 1) suspects.push({
+        type: 'DUGAAN_DUPLIKAT', sheet: 'BukuKas', count: kasGroups[key].length,
+        detail: kasGroups[key][0].kategori + ' ' + kasGroups[key][0].date + ' Rp ' + kasGroups[key][0].nominal.toLocaleString('id-ID'),
+        records: kasGroups[key]
+      });
+    });
+  }
+
   return {
-    sukses: true,
-    data: suspects,
-    jumlah: suspects.length,
-    catatan: 'Semua hasil hanya dugaan berdasarkan nama, kategori, tanggal, nominal, dan periode yang sama. Tidak ada transaksi yang dihapus atau diubah.'
+    sukses: true, data: suspects, jumlah: suspects.length,
+    catatan: 'Hasil hanya dugaan dari kesamaan data yang sangat spesifik. Tidak ada transaksi yang dihapus atau diubah. Tidak ditemukannya transaksi otomatis bukan bukti bahwa pembayaran belum dibukukan secara manual.'
   };
 }
 
@@ -334,11 +369,19 @@ function prosesLogin(username, password) {
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][0] || '').trim() !== userInput) continue;
     const stored = String(data[i][1] || '');
+    const saltIndex = akunSheet.getRange(1, 1, 1, akunSheet.getLastColumn()).getValues()[0].indexOf('Password_Salt');
+    const salt = saltIndex === -1 ? '' : String(data[i][saltIndex] || '');
     const storedIsHash = /^[a-f0-9]{64}$/i.test(stored);
-    const valid = storedIsHash ? hashPassword(passInput) === stored.toLowerCase() : stored === passInput;
+    const valid = storedIsHash
+      ? (salt ? hashPassword(passInput, salt) === stored.toLowerCase() : hashPasswordLegacy_(passInput) === stored.toLowerCase())
+      : stored === passInput;
     if (!valid) continue;
-    // Migrasi password teks biasa menjadi SHA-256 ketika login berhasil.
-    if (!storedIsHash) akunSheet.getRange(i + 1, 2).setValue(hashPassword(passInput));
+    // Upgrade password lama/unsalted menjadi SHA-256 dengan salt acak saat login berhasil.
+    const newSalt = salt || Utilities.getUuid();
+    if (!storedIsHash || !salt) {
+      akunSheet.getRange(i + 1, 2).setValue(hashPassword(passInput, newSalt));
+      if (saltIndex !== -1) akunSheet.getRange(i + 1, saltIndex + 1).setValue(newSalt);
+    }
     const role = data[i][2] || '';
     const namaTerkait = data[i][3] || '';
     return {
@@ -969,13 +1012,22 @@ function setStudentIdForRecord_(sheetName, record) {
   if (allowed.indexOf(sheetName) === -1) return;
   let id = resolveStudentId_(record.child_name, record.unit || '');
   // Baris Data dengan type kosong adalah pendaftaran/master santri.
+  // Pastikan nama + lembaga belum terdaftar sebelum membuat ID baru.
   if (!id && sheetName === 'Data' && !String(record.type || '').trim()) {
     const ss = SpreadsheetApp.openByUrl(SHEET_URL);
     const master = ss.getSheetByName('MasterSantri');
     if (master) {
-      const idCol = 'SAN_' + Utilities.getUuid().replace(/-/g, '').substring(0, 16).toUpperCase();
-      master.appendRow([idCol, record.child_name, normalizeStudentName_(record.child_name), record.unit || '', record.kelas || '', true, new Date().toISOString(), new Date().toISOString()]);
-      id = idCol;
+      const all = master.getDataRange().getValues(), mh = all[0];
+      const ni = mh.indexOf('normalized_name'), ui = mh.indexOf('unit');
+      const matches = all.slice(1).filter(function(row) {
+        return normalizeStudentName_(row[ni]) === normalizeStudentName_(record.child_name) &&
+          normalizeStudentName_(row[ui]) === normalizeStudentName_(record.unit || '');
+      });
+      if (matches.length === 0) {
+        const idCol = 'SAN_' + Utilities.getUuid().replace(/-/g, '').substring(0, 16).toUpperCase();
+        master.appendRow([idCol, record.child_name, normalizeStudentName_(record.child_name), record.unit || '', record.kelas || '', true, new Date().toISOString(), new Date().toISOString()]);
+        id = idCol;
+      }
     }
   }
   record.student_id = id || '';
@@ -1099,8 +1151,25 @@ function pasangBackupOtomatis() {
   return 'Backup otomatis harian dipasang sekitar pukul 23.00 WIB. Beri izin Google Drive saat diminta.';
 }
 
-function buatPasswordHash(password) {
-  return hashPassword(String(password || ''));
+function gantiPasswordAkun(username, newPassword) {
+  const user = String(username || '').trim();
+  const pass = String(newPassword || '');
+  if (!user || pass.length < 12) throw new Error('Username wajib diisi dan password minimal 12 karakter.');
+  const ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  const sheet = ss.getSheetByName('Akun');
+  if (!sheet) throw new Error('Sheet Akun tidak ditemukan.');
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const iUser = headers.indexOf('Username'), iPass = headers.indexOf('Password'), iSalt = headers.indexOf('Password_Salt');
+  if (iUser === -1 || iPass === -1 || iSalt === -1) throw new Error('Kolom akun belum lengkap. Jalankan checkAndInitSheets.');
+  const values = sheet.getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][iUser] || '').trim() !== user) continue;
+    const salt = Utilities.getUuid();
+    sheet.getRange(i + 1, iPass + 1).setValue(hashPassword(pass, salt));
+    sheet.getRange(i + 1, iSalt + 1).setValue(salt);
+    return 'Password akun ' + user + ' berhasil diperbarui dalam bentuk hash bersalt.';
+  }
+  throw new Error('Username tidak ditemukan.');
 }
 
 function buatAkunAdminPertama() {
@@ -1111,7 +1180,8 @@ function buatAkunAdminPertama() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('Akun');
   if (!sheet || sheet.getLastRow() > 1) throw new Error('Akun hanya dapat dibuat bila belum ada akun.');
-  sheet.appendRow([username, hashPassword(password), 'Admin', '', '']);
+  const salt = Utilities.getUuid();
+  sheet.appendRow([username, hashPassword(password, salt), 'Admin', '', '', salt]);
   return 'Akun admin pertama dibuat.';
 }
 
