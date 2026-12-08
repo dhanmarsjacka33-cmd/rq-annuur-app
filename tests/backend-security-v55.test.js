@@ -1,0 +1,162 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const source = fs.readFileSync(path.join(__dirname, '../backend/SecurityLayerV55.gs'), 'utf8');
+
+test('request dispatcher derives sessions from server-side account data', () => {
+  assert.match(source, /function secureHandleRequestV55/);
+  assert.match(source, /securityValidateSessionV55\(payload\.token\)/);
+  assert.match(source, /securityAccountByUsernameV55\(saved\.username\)/);
+});
+
+test('role and sheet authorization is enforced in the backend', () => {
+  assert.match(source, /function securityAllowedSheetsV55/);
+  assert.match(source, /securityAllowedSheetsV55\(action, sheetName, session\.role\)/);
+  assert.match(source, /securityRequireRoleV55\(session, \['admin', 'bendahara'\]\)/);
+});
+
+test('password migration and session expiry are implemented', () => {
+  assert.match(source, /V55PBKDF2/);
+  assert.match(source, /SECURITY_PBKDF2_ITERATIONS_V55 = 10000/);
+  assert.match(source, /securityHashPasswordV55\(password\)/);
+  assert.match(source, /Date\.now\(\) - Number\(saved\.created\) > ttlMs/);
+});
+
+test('security layer does not embed default credentials or example personal data', () => {
+  assert.doesNotMatch(source, /123456/);
+  assert.doesNotMatch(source, /08123456789/);
+  assert.doesNotMatch(source, /Alesha Mehrunisa Wasifa/);
+});
+
+test('Wali data is filtered to linked children and read-only', () => {
+  assert.match(source, /state\.data = \(state\.data \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.keuSantri = \(state\.keuSantri \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.fotoSantri = \(state\.fotoSantri \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
+});
+
+test('Guru dibatasi pada kelas tugas dan santri dalam kelas tersebut', () => {
+  assert.match(source, /function securityTeacherOwnsStudentRecordV55/);
+  assert.match(source, /function securityTeacherAssignedClassesV55/);
+  assert.match(source, /function securityFilterTeacherDataV55/);
+  assert.match(source, /securityTeacherOwnsStudentRecordV55\(record, session\)/);
+  assert.match(source, /securityTeacherOwnsStudentRecordV55\(prepared, session\)/);
+  assert.match(source, /securityFilterTeacherDataV55\(result, session\)/);
+});
+
+test('endpoint mutasi umum tidak bisa digunakan untuk menulis absensi guru', () => {
+  assert.match(source, /sheetName === 'AbsensiGuru'/);
+  assert.match(source, /batchSheet === 'AbsensiGuru'/);
+  assert.match(source, /updateSheet === 'AbsensiGuru'/);
+});
+
+test('Guru hanya menerima foto dan pencapaian santri dari kelas tugasnya', () => {
+  assert.match(source, /allowedStudents\[securityNormalizeNameV55\(row\.child_name\)\]/);
+  assert.match(source, /state\.fotoSantri = \(state\.fotoSantri \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
+});
+
+test('Guru tidak dapat melewati validasi duplikat dengan force_override', () => {
+  assert.match(source, /delete absenPayload\.record\.force_override/);
+  assert.match(source, /delete updateAbsenPayload\.record\.force_override/);
+});
+
+test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser', () => {
+  assert.match(source, /function securityTeacherSanitizeAttendanceRatesV55/);
+  assert.match(source, /'Wali PAUDQU': 30000/);
+  assert.match(source, /'Pendamping PAUDQU': 20000/);
+  assert.match(source, /'Bimbel': 10000/);
+  assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record, session\)/);
+  assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
+  assert.match(source, /Jumlah murid Bimbel harus 1 sampai 50/);
+  assert.match(source, /Maksimal dua posisi utama per sesi/);
+});
+
+test('Wali tidak memiliki endpoint tulis log aktivitas', () => {
+  assert.match(source, /case 'logAktivitas':[\s\S]*?securityRequireRoleV55\(session, \['admin', 'bendahara', 'guru'\]\)/);
+});
+
+
+function createSecurityContext() {
+  const properties = {};
+  const Utilities = {
+    getUuid() { return '12345678-1234-1234-1234-123456789abc'; },
+    newBlob(value) {
+      return { getBytes() { return Array.from(Buffer.from(String(value), 'utf8'), b => b > 127 ? b - 256 : b); } };
+    },
+    computeHmacSha256Signature(value, key) {
+      const toBuffer = input => typeof input === 'string'
+        ? Buffer.from(input, 'utf8')
+        : Buffer.from(input.map(b => b & 255));
+      const valueBytes = toBuffer(value);
+      const keyBytes = toBuffer(key);
+      return Array.from(crypto.createHmac('sha256', keyBytes).update(valueBytes).digest(), b => b > 127 ? b - 256 : b);
+    }
+  };
+  const context = {
+    Utilities,
+    PropertiesService: {
+      getScriptProperties() {
+        return {
+          getProperty(key) { return properties[key] || null; },
+          setProperty(key, value) { properties[key] = value; }
+        };
+      }
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  return { context, properties };
+}
+
+test('PBKDF2-HMAC-SHA256 matches the standard Node.js PBKDF2 output', () => {
+  const { context } = createSecurityContext();
+  context.securityPasswordPepperV55 = () => 'TEST_PEPPER';
+  const actual = context.securityPasswordDigestV55('correct horse', '00112233445566778899aabbccddeeff', 10000);
+  const expected = crypto.pbkdf2Sync(
+    Buffer.from('correct horse|TEST_PEPPER'),
+    Buffer.from('00112233445566778899aabbccddeeff'),
+    10000,
+    32,
+    'sha256'
+  ).toString('hex');
+  assert.equal(actual, expected);
+});
+
+test('password hash baru diverifikasi dan password salah ditolak', () => {
+  const { context } = createSecurityContext();
+  context.securityPasswordPepperV55 = () => 'TEST_PEPPER';
+  const stored = context.securityHashPasswordV55('secret-123');
+  assert.match(stored, /^V55PBKDF2\$10000\$/);
+  assert.equal(context.securityVerifyPasswordV55(stored, 'secret-123').valid, true);
+  assert.equal(context.securityVerifyPasswordV55(stored, 'salah').valid, false);
+  assert.equal(context.securityVerifyPasswordV55(stored, 'secret-123').needsUpgrade, false);
+});
+
+test('password plaintext dan hash HMAC sementara ditingkatkan setelah login sukses', () => {
+  const { context } = createSecurityContext();
+  context.securityPasswordPepperV55 = () => 'TEST_PEPPER';
+  const legacyDigest = context.securityLegacyPasswordDigestV55('plain-123', 'old-salt');
+  const legacyHmac = 'V55$old-salt$' + legacyDigest;
+  assert.equal(context.securityVerifyPasswordV55(legacyHmac, 'plain-123').needsUpgrade, true);
+  assert.equal(context.securityVerifyPasswordV55('plain-123', 'plain-123').needsUpgrade, true);
+  assert.equal(context.securityVerifyPasswordV55('', '').valid, false);
+});
+
+test('posisi utama Guru harus sesuai unit dan kelas tugas', () => {
+  assert.match(source, /function teacherAssignedToUnit\(unit, kelas\)/);
+  assert.match(source, /Posisi ' \+ role \+ ' ' \+ className \+ ' bukan kelas tugas akun Guru ini/);
+  assert.match(source, /Guru tidak ditugaskan pada unit Bimbel/);
+});
+
+test('catatan pengganti harus merujuk akun Guru yang valid dan bukan diri sendiri', () => {
+  assert.match(source, /function teacherExists\(name\)/);
+  assert.match(source, /Guru yang digantikan tidak ditemukan pada daftar akun Guru/);
+  assert.match(source, /Guru tidak dapat mencatat dirinya sendiri sebagai guru yang digantikan/);
+  assert.match(source, /validateReplacementTarget\('pengganti_untuk', replacementRole1\)/);
+  assert.match(source, /validateReplacementTarget\('pengganti_2_untuk', replacementRole2\)/);
+});
