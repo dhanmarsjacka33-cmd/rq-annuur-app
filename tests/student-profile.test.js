@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const appSource = fs.readFileSync('docs/app.js', 'utf8');
 const htmlSource = fs.readFileSync('docs/index.html', 'utf8');
+const serviceWorkerSource = fs.readFileSync('docs/sw.js', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildProfiles, selectRows, normalizeName } = require('../docs/student-profile.js');
@@ -87,25 +88,22 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
 });
 
 
-test('dashboard memiliki viewport scroll mandiri untuk layar sentuh', () => {
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{/);
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*height:100vh;[^}]*height:100dvh;/s);
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*overflow-y:auto;/s);
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*-webkit-overflow-scrolling:touch;/s);
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*touch-action:pan-y;/s);
-  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*safe-area-inset-bottom/s);
+
+
+test('semua halaman memakai native document scrolling, bukan nested scroll containers', () => {
+  assert.ok(htmlSource.includes('html{min-height:100%;overflow-x:clip'));
+  assert.ok(htmlSource.includes('body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip'));
+  assert.ok(htmlSource.includes('overflow-x:clip;\n  overflow-y:visible;'));
+  assert.ok(htmlSource.includes('height:auto!important;\n  max-height:none!important;'));
+  assert.ok(htmlSource.includes('overflow:visible!important;'));
+  assert.match(htmlSource, /<section id="absen-screen" class="screen overflow-y-auto">/);
+  assert.ok(htmlSource.includes('id="absen-murid-list"'));
 });
 
-
-test('semua halaman aktif termasuk absensi murid memiliki area scroll sentuh', () => {
-  const rule = htmlSource.match(/\\.screen\\.active\\s*\\{([^}]+)\\}/);
-  assert.ok(rule, 'aturan .screen.active harus tersedia');
-  assert.match(rule[1], /height:calc\\(100vh - 36px\\)/);
-  assert.match(rule[1], /height:calc\\(100dvh - 36px\\)/);
-  assert.match(rule[1], /min-height:0/);
-  assert.match(rule[1], /overflow-y:auto/);
-  assert.match(rule[1], /-webkit-overflow-scrolling:touch/);
-  assert.match(rule[1], /touch-action:pan-y/);
-  assert.match(htmlSource, /<section id="absen-screen" class="screen overflow-y-auto">/);
-  assert.match(htmlSource, /id="absen-murid-list"/);
+test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.1-native-scroll"));
+  assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
+  assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
+  assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));
+  assert.ok(htmlSource.includes("return reg.update()"));
 });

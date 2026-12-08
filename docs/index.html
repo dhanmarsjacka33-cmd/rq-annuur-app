@@ -239,52 +239,41 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 }
 
 
-/* Semua halaman aplikasi: batasi tinggi wadah agar overflow-y dapat digulir di HP */
+/* Native document scrolling: satu area gulir untuk seluruh aplikasi di HP */
+html{min-height:100%;overflow-x:clip;scroll-behavior:smooth}
+body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip;touch-action:pan-y}
+.app-shell{height:auto;min-height:100vh;min-height:100dvh;align-items:flex-start;overflow:visible}
+.phone-frame{
+  height:auto;
+  max-height:none;
+  min-height:100vh;
+  min-height:100dvh;
+  overflow-x:clip;
+  overflow-y:visible;
+}
 .screen.active{
-  height:calc(100vh - 36px);
-  height:calc(100dvh - 36px);
-  max-height:calc(100vh - 36px);
-  max-height:calc(100dvh - 36px);
-  min-height:0;
-  overflow-x:hidden;
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
-  overscroll-behavior-y:contain;
-  touch-action:pan-y;
-  padding-bottom:calc(36px + env(safe-area-inset-bottom));
-}
-@media(max-width:520px){
-  .screen.active{
-    height:calc(100vh - 36px);
-    height:calc(100dvh - 36px);
-    max-height:calc(100vh - 36px);
-    max-height:calc(100dvh - 36px);
-  }
-}
-/* Dashboard: area gulir mandiri yang stabil pada browser HP */
-#dashboard-screen.screen.active{
-  height:100vh;
-  height:100dvh;
-  max-height:100vh;
-  max-height:100dvh;
-  min-height:0;
-  overflow-x:hidden;
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
+  height:auto!important;
+  max-height:none!important;
+  min-height:calc(100vh - 36px);
+  min-height:calc(100dvh - 36px);
+  overflow:visible!important;
+  touch-action:auto;
   overscroll-behavior-y:auto;
-  touch-action:pan-y;
+  -webkit-overflow-scrolling:auto;
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
 }
-@media(min-width:521px){
-  #dashboard-screen.screen.active{
-    height:calc(100vh - 48px);
-    height:calc(100dvh - 48px);
-    max-height:calc(100vh - 48px);
-    max-height:calc(100dvh - 48px);
-    padding-bottom:120px;
-  }
+#dashboard-screen.screen.active{
+  height:auto!important;
+  max-height:none!important;
+  min-height:100vh;
+  min-height:100dvh;
+  overflow:visible!important;
+  padding-bottom:calc(110px + env(safe-area-inset-bottom));
 }
-
+@media(min-width:521px){
+  .screen.active{min-height:calc(100vh - 48px);min-height:calc(100dvh - 48px)}
+  #dashboard-screen.screen.active{min-height:calc(100vh - 48px);min-height:calc(100dvh - 48px);padding-bottom:120px}
+}
 </style>
 </head>
 <body>
@@ -1412,6 +1401,6 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 <script src="finance-integrity.js"></script>
 <script src="student-profile.js"></script>
 <script src="app.js"></script>
-<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js').catch(function() {}); }); }</script>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(reg) { return reg.update(); }).catch(function() {}); }); }</script>
 </body>
 </html>
