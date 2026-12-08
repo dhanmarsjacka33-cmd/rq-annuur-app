@@ -63,8 +63,12 @@
 
     keu.forEach(function (row, index) {
       const id = text(row.record_id || row.__backendId);
-      if (!id) issues.missingRecordId.push({ index: index + 1, student: text(row.child_name), category: text(row.kategori) });
+      if (!id) issues.missingRecordId.push({ sheet: 'KeuanganSantri', index: index + 1, student: text(row.child_name), category: text(row.kategori) });
       if (id && text(row.kategori) === 'Iuran Bulanan') sourceById.set(id, row);
+    });
+    kas.forEach(function (row, index) {
+      const id = text(row.record_id || row.__backendId);
+      if (!id) issues.missingRecordId.push({ sheet: 'BukuKas', index: index + 1, category: text(row.kategori) });
     });
 
     ['KeuanganSantri', 'BukuKas'].forEach(function (sheetName) {
