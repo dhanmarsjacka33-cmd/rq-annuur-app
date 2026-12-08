@@ -1,3 +1,6 @@
+const fs = require('node:fs');
+const appSource = fs.readFileSync('docs/app.js', 'utf8');
+const htmlSource = fs.readFileSync('docs/index.html', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildProfiles, selectRows, normalizeName } = require('../docs/student-profile.js');
@@ -67,4 +70,9 @@ test('daftar tertaut kosong menghasilkan nol profil, bukan seluruh santri', () =
     { child_name: 'Bima Hasan', unit: 'TPQ', kelas: 'B', type: '' }
   ], []);
   assert.equal(profiles.length, 0);
+});
+
+test('app utama memakai normalisasi bersama dari modul profil', () => {
+  assert.match(appSource, /window\.StudentProfileTools\s*\?\s*window\.StudentProfileTools\.normalizeName/);
+  assert.ok(htmlSource.indexOf('student-profile.js') < htmlSource.indexOf('app.js'));
 });
