@@ -101,12 +101,14 @@
     const profiles = Array.from(profilesByKey.values());
     profiles.forEach(function (profile) {
       const sameNameKeys = keysByName.get(profile.normalizedName);
+      profile.legacyLinkAmbiguous = !!(sameNameKeys && sameNameKeys.size > 1) ||
+        !profile.student_id && profile.masterRows !== 1;
       profile.identityNeedsReview = !!profile.identityNeedsReview ||
         !profile.student_id && profile.masterRows !== 1 ||
         !!(sameNameKeys && sameNameKeys.size > 1);
       profile.label = profile.name +
         (profile.classes.length ? ' — ' + profile.classes.join(', ') : '') +
-        (profile.identityNeedsReview ? ' · perlu verifikasi' : '');
+        (profile.legacyLinkAmbiguous ? ' · riwayat lama perlu verifikasi' : '');
     });
 
     return profiles.sort(function (a, b) {
@@ -122,7 +124,7 @@
     const rowId = text(row.student_id);
     if (profileId && rowId) return profileId === rowId;
     if (rowId && !profileId) return false;
-    if (profile.identityNeedsReview) return false;
+    if (profile.legacyLinkAmbiguous || profile.identityNeedsReview) return false;
     if (normalizeName(row.child_name) !== profile.normalizedName) return false;
 
     const rowUnit = text(row.unit);
