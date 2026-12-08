@@ -3730,6 +3730,57 @@ document.getElementById('add-murid-form').addEventListener('submit', async funct
   window.appSdk.init(handler, false);
 });
 
+function renderFinancialIntegrityReport() {
+  const summary = document.getElementById('integrity-summary');
+  const details = document.getElementById('integrity-details');
+  if (!summary || !details) return;
+  if (!window.FinanceIntegrity || typeof window.FinanceIntegrity.analyze !== 'function') {
+    summary.innerHTML = '<p class="text-xs text-red-600">Modul pemeriksa belum termuat. Muat ulang halaman.</p>';
+    return;
+  }
+  const report = window.FinanceIntegrity.analyze(recordsKeu, recordsKas, getLocalDateString());
+  const labels = {
+    missingRecordId: 'Transaksi tanpa ID',
+    duplicateRecordId: 'ID transaksi ganda',
+    possibleDuplicatePayments: 'Kandidat pembayaran ganda',
+    duplicateAutoIuran: 'Salinan iuran otomatis ganda',
+    orphanAutoIuran: 'Salinan iuran tanpa sumber',
+    unlinkedIuranToday: 'Iuran hari ini belum tertaut ke Buku Kas',
+    negativeSavings: 'Saldo tabungan negatif'
+  };
+  const countHtml = Object.keys(labels).map(function(key) {
+    return '<div class="rounded-xl border p-2" style="background:var(--card);border-color:var(--border)"><p class="text-[10px]" style="color:var(--text-muted)">' + labels[key] + '</p><p class="text-xl font-extrabold">' + report.counts[key] + '</p></div>';
+  }).join('');
+  summary.innerHTML = '<div class="grid grid-cols-2 gap-2 mb-3">' + countHtml + '</div><p class="text-[10px]" style="color:var(--text-muted)">Diperiksa: ' + report.checked.keuanganSantri + ' transaksi Keuangan Santri dan ' + report.checked.bukuKas + ' transaksi Buku Kas · Tanggal pemeriksaan ' + report.checked.today + '</p>';
+  const detailRows = [];
+  report.issues.duplicateRecordId.forEach(function(x) {
+    detailRows.push('ID ' + x.recordId + ' muncul berulang pada ' + x.sheet + ' (baris ' + x.rows.join(', ') + ')');
+  });
+  report.issues.missingRecordId.forEach(function(x) {
+    detailRows.push('Transaksi tanpa ID: ' + (x.student || '-') + ' · ' + (x.category || '-') + ' (baris ' + x.index + ')');
+  });
+  report.issues.possibleDuplicatePayments.forEach(function(x) {
+    detailRows.push('Periksa kemungkinan pembayaran ganda: ' + (x.student || '-') + ' · ' + x.category + ' · Rp ' + x.nominal.toLocaleString('id-ID') + ' · ' + x.date + (x.period ? ' · ' + x.period : ''));
+  });
+  report.issues.duplicateAutoIuran.forEach(function(x) {
+    detailRows.push('Iuran sumber ' + x.sourceRecordId + ' memiliki ' + x.bukuKasRecordIds.length + ' salinan otomatis di Buku Kas');
+  });
+  report.issues.orphanAutoIuran.forEach(function(x) {
+    detailRows.push('Marker Buku Kas mengacu ke transaksi sumber yang tidak ditemukan: ' + x.sourceRecordId);
+  });
+  report.issues.unlinkedIuranToday.forEach(function(x) {
+    detailRows.push('Iuran hari ini belum ditemukan tautannya di Buku Kas: ' + x.student + ' · Rp ' + x.nominal.toLocaleString('id-ID') + (x.period ? ' · ' + x.period : ''));
+  });
+  report.issues.negativeSavings.forEach(function(x) {
+    detailRows.push('Saldo tabungan negatif: ' + x.student + ' · Rp ' + x.balance.toLocaleString('id-ID'));
+  });
+  details.innerHTML = detailRows.length
+    ? '<ul class="list-disc pl-5 space-y-1 text-xs">' + detailRows.map(function(x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>'
+    : '<p class="text-xs font-bold text-emerald-700">Tidak ditemukan anomali pada pemeriksaan ini.</p>';
+}
+
+document.getElementById('btn-check-integrity').addEventListener('click', renderFinancialIntegrityReport);
+
 async function loadAuditKeuangan() {
   const list = document.getElementById('audit-list');
   list.innerHTML = '<div class="text-center py-4"><div class="spinner mx-auto" style="border-top-color:#0d5563"></div></div>';
