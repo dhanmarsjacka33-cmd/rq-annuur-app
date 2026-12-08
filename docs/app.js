@@ -36,7 +36,8 @@ window.openMenuSheet = function() {
     { id: 'open-penagihan', icon: '📢', label: 'Penagihan', roles: ['admin', 'bendahara'] },
     { id: 'open-bendahara', icon: '💰', label: 'Penggajian', roles: ['admin', 'bendahara'] },
     { id: 'open-fotoupload', icon: '📸', label: 'Foto & Pencapaian', roles: ['admin', 'bendahara'] },
-    { id: 'open-audit', icon: '🔍', label: 'Audit Keuangan', roles: ['admin', 'bendahara'] }
+    { id: 'open-audit', icon: '🔍', label: 'Audit Keuangan', roles: ['admin', 'bendahara'] },
+    { id: 'open-profile', icon: '👤', label: 'Profil Santri', roles: ['admin', 'bendahara', 'wali'] }
   ];
 
   menus.forEach(m => {
@@ -112,20 +113,12 @@ function getLocalDateString() {
 
 function normalizeName(str) {
   if (!str) return '';
-  // Samakan Unicode, hilangkan aksen/karakter tak terlihat, dan jadikan tanda baca
-  // (misalnya tanda hubung, titik, koma) sebagai pemisah kata, bukan penghapus kata.
-  let s = String(str).normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
-    .toLowerCase()
-    .replace(/[\p{P}\p{S}]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const words = s ? s.split(' ') : [];
-  // Pertahankan aturan singkatan "M." / "M" = "Muhammad".
-  if (words[0] === 'm') words[0] = 'muhammad';
-  return words.map(function(w) {
-    return w.charAt(0).toUpperCase() + w.slice(1);
+  // Gunakan satu aturan kanonis yang juga dipakai modul Profil Santri.
+  const normalized = window.StudentProfileTools
+    ? window.StudentProfileTools.normalizeName(str)
+    : String(str).trim().toLowerCase();
+  return normalized.split(' ').map(function (word) {
+    return word.charAt(0).toUpperCase() + word.slice(1);
   }).join(' ');
 }
 

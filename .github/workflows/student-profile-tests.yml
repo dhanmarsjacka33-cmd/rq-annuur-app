@@ -1,0 +1,29 @@
+name: Student profile tests
+
+on:
+  pull_request:
+    paths:
+      - 'docs/student-profile.js'
+      - 'docs/app.js'
+      - 'tests/student-profile.test.js'
+      - '.github/workflows/student-profile-tests.yml'
+  push:
+    branches:
+      - feature/unified-student-profile
+    paths:
+      - 'docs/student-profile.js'
+      - 'docs/app.js'
+      - 'tests/student-profile.test.js'
+      - '.github/workflows/student-profile-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check docs/student-profile.js
+      - run: node --check docs/app.js
+      - run: node --test tests/student-profile.test.js
