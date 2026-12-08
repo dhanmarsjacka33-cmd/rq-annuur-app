@@ -39,6 +39,32 @@ test('Code.gs produksi hanya menerima tiga role resmi', () => {
   assert.equal(context.securityNormalizeRoleV55('administrator'), '');
 });
 
+test('baris master santri lama tetap dikirim agar nama tidak hilang dari daftar absensi', () => {
+  const context = createIntegratedContext();
+  const oldDate = new Date('2025-01-15T00:00:00Z');
+  const recentDate = new Date();
+  const headers = ['child_name','unit','kelas','guru','type','date','record_id'];
+  const rows = [
+    headers,
+    ['Arthiara Nadeera','TPQ','C','','',oldDate,'MASTER-ARTHIARA'],
+    ['Riwayat Lama','TPQ','C','','Setoran Hafalan',oldDate,'OLD-TRANSACTION'],
+    ['Murid Baru','TPQ','C','','',recentDate,'MASTER-NEW']
+  ];
+  const dataSheet = {
+    getDataRange() { return { getValues() { return rows; } }; }
+  };
+  context.SpreadsheetApp = {
+    openByUrl() {
+      return { getSheetByName(name) { return name === 'Data' ? dataSheet : null; } };
+    }
+  };
+  const state = context.getAllAppState({ role: 'guru', fetchAll: false });
+  const names = Array.from(state.data, row => row.child_name);
+  assert.ok(names.includes('Arthiara Nadeera'));
+  assert.ok(names.includes('Murid Baru'));
+  assert.ok(!names.includes('Riwayat Lama'));
+});
+
 test('hak administrasi melekat pada Bendahara, bukan role terpisah', () => {
   const context = createIntegratedContext();
   assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'BukuKas', 'bendahara'), true);

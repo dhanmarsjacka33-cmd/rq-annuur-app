@@ -495,7 +495,14 @@ function getAllAppState(payload) {
     for (let i = 1; i < data.length; i++) {
       const rawD = data[i][dI];
       const rowType = tI !== -1 ? data[i][tI] : '';
-      const isMaster = rowType.toString().includes('Master') || rowType.toString().includes('Aturan Poin');
+      // Baris master santri (type kosong + identitas unit/kelas) wajib selalu ikut
+      // agar daftar absensi tidak kehilangan murid hanya karena tanggal baris lama.
+      const isStudentMaster = !rowType.toString().trim() &&
+        String(data[i][h.indexOf('child_name')] || '').trim() &&
+        String(data[i][h.indexOf('unit')] || '').trim() &&
+        String(data[i][h.indexOf('kelas')] || '').trim();
+      const isMaster = rowType.toString().includes('Master') ||
+        rowType.toString().includes('Aturan Poin') || !!isStudentMaster;
       const rowD = (rawD instanceof Date) ? rawD : new Date(rawD);
       if (!fetchAll && !forceAll && !isMaster && rawD && rowD < limitDate) continue;
       if (isFiltered && fI !== -1 && allowedVals.length > 0) {
