@@ -170,13 +170,13 @@ function matchName(str) {
 }
 
 // Daftar guru aktif diambil dari baris master santri saat ini, bukan dari riwayat transaksi.
- // Syarat child_name + unit + kelas mengikuti definisi baris master santri di backend.
+// Syarat child_name + unit + kelas mengikuti definisi baris master santri di backend.
 function getUniqueActiveGurus() {
   const map = new Map();
   records.forEach(function(r) {
     if (!r || String(r.type || '').trim() !== '') return;
     if (!r.child_name || !r.unit || !r.kelas || !r.guru) return;
-    const label = normalizeName(String(r.guru).trim());
+    const label = formatStandardName(String(r.guru).trim());
     const key = attendanceTeacherKey(label);
     if (key && !map.has(key)) map.set(key, label);
   });
