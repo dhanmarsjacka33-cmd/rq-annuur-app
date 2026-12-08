@@ -238,6 +238,31 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* Dashboard: area gulir mandiri yang stabil pada browser HP */
+#dashboard-screen.screen.active{
+  height:100vh;
+  height:100dvh;
+  max-height:100vh;
+  max-height:100dvh;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:auto;
+  touch-action:pan-y;
+  padding-bottom:calc(96px + env(safe-area-inset-bottom));
+}
+@media(min-width:521px){
+  #dashboard-screen.screen.active{
+    height:calc(100vh - 48px);
+    height:calc(100dvh - 48px);
+    max-height:calc(100vh - 48px);
+    max-height:calc(100dvh - 48px);
+    padding-bottom:120px;
+  }
+}
+
 </style>
 </head>
 <body>

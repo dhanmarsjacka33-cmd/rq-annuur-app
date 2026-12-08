@@ -85,3 +85,13 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
   assert.match(appSource, /document\.getElementById\('open-profile'\)\.addEventListener/);
   assert.match(appSource, /document\.getElementById\('profile-refresh'\)\.addEventListener/);
 });
+
+
+test('dashboard memiliki viewport scroll mandiri untuk layar sentuh', () => {
+  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{/);
+  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*height:100vh;[^}]*height:100dvh;/s);
+  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*overflow-y:auto;/s);
+  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*-webkit-overflow-scrolling:touch;/s);
+  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*touch-action:pan-y;/s);
+  assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*safe-area-inset-bottom/s);
+});
