@@ -40,11 +40,30 @@ test('data AbsensiGuru mengirim tanggal lokal Sheet ke frontend', () => {
   assert.match(reader, /Utilities\.formatDate\(v, ss\.getSpreadsheetTimeZone\(\) \|\| 'Asia\/Jakarta', 'yyyy-MM-dd'\)/);
 });
 
-test('kalender dan pilihan gaji menyertakan guru dari riwayat AbsensiGuru', () => {
+test('kalender hanya menawarkan guru yang masih aktif pada master santri', () => {
+  assert.match(frontend, /function getUniqueActiveGurus\(\)/);
+  const activeList = section(frontend, 'function getUniqueActiveGurus()', 'function formatMonthYear');
+  assert.match(activeList, /String\(r\.type \|\| ''\)\.trim\(\) !== ''/);
+  assert.match(activeList, /r\.child_name && !r\.unit/);
+  assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
+});
+
+test('penggajian tetap menyediakan nama dari riwayat absensi, termasuk guru nonaktif', () => {
   assert.match(frontend, /function getUniqueAbsensiGurus\(\)/);
   assert.match(frontend, /concat\(recordsAbsensiGuru\.map/);
   assert.match(frontend, /const salaryList = getUniqueAbsensiGurus\(\)/);
-  assert.match(frontend, /const guruList = getUniqueAbsensiGurus\(\)/);
+  assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
+});
+
+test('pencocokan nama guru mempertahankan perbedaan gelar akademik', () => {
+  const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
+  assert.match(key, /replace\(\/\[\^a-z0-9\]\+\/g, ' '\)/);
+  assert.doesNotMatch(key, /replace\(\/s\\\\?\\.?p/);
+});
+
+test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {
+  assert.match(frontend, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
+  assert.match(frontend, /attendanceDateKey\(a\.date\) === dateStr/);
 });
 
 test('kalender frontend mencocokkan guru dan tanggal secara ternormalisasi', () => {
