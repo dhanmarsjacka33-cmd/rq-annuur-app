@@ -143,7 +143,7 @@ test('penerapan hanya memberi ID kepada nama aman dan melewati nama ambigu/tidak
   const bimaIds = datasets.Data.slice(1)
     .filter(row => row[dataName] === 'Bima Hasan')
     .map(row => row[dataId]);
-  assert.deepEqual(bimaIds, ['', '']);
+  assert.deepEqual(bimaIds, ['', '', '']);
 
   const keuHeaders = datasets.KeuanganSantri[0];
   const keuId = keuHeaders.indexOf('student_id');
