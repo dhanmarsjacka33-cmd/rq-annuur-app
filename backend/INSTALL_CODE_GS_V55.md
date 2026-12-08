@@ -16,6 +16,7 @@ File `backend/Code.gs` adalah **satu file lengkap**: backend v5.4 yang Anda beri
 - Akun contoh bawaan (guru/wali/bendahara dengan password contoh) tidak lagi dibuat otomatis. Jika sheet Akun belum ada, backend hanya membuat header kosong.
 - Saat login pertama berhasil, password teks lama akan diubah menjadi hash PBKDF2-HMAC-SHA256 dengan salt unik; pepper disimpan di Script Properties. Ini adalah perubahan yang memang diharapkan.
 - Sesi maksimum satu jam; role dan nama terkait dibaca ulang dari sheet Akun pada setiap permintaan.
+- Role yang diterima hanya `Wali`, `Guru`, dan `Bendahara`. Hak Admin melekat pada akun `Bendahara`; nilai role `admin` terpisah tidak diterima.
 - Endpoint `ping` mengembalikan `backendVersion: 5.5-secure`.
 
 **Penting:** file ini baru disediakan di GitHub. Saya tidak melakukan deploy ke Apps Script atau mengubah data spreadsheet produksi. Jangan hapus file Code.gs lama dari proyek sampai file baru ini ditempel, disimpan, dan dipastikan tersimpan dengan benar.
