@@ -475,8 +475,19 @@ function setupBottomNav(role) {
   });
 }
 
+document.getElementById('teacher-action-setoran').addEventListener('click', function () {
+  window.showScreen('mutabaah-screen');
+});
+document.getElementById('teacher-action-absen').addEventListener('click', function () {
+  window.showScreen('absen-screen');
+});
+document.getElementById('teacher-action-poin').addEventListener('click', function () {
+  const button = document.getElementById('fab-point');
+  if (button) button.click();
+});
+
 function processRoleUI(role) {
-  ['menu-container','guru-attendance-card','open-bendahara','open-kas','open-keu-santri','open-penagihan','open-fotoupload','open-audit','report-filters','history-section','wali-dashboard'].forEach(function(id) {
+  ['menu-container','guru-attendance-card','teacher-workspace','open-bendahara','open-kas','open-keu-santri','open-penagihan','open-fotoupload','open-audit','report-filters','history-section','wali-dashboard'].forEach(function(id) {
     const el = document.getElementById(id);
     if (el) el.classList.add('is-hidden');
   });
@@ -493,6 +504,7 @@ function processRoleUI(role) {
     if (role === 'guru') {
       // Tampilkan kartu absensi guru
       document.getElementById('guru-attendance-card').classList.remove('is-hidden');
+      document.getElementById('teacher-workspace').classList.remove('is-hidden');
       // Sembunyikan menu admin dari dashboard guru (dipindah ke menu sheet)
       ['open-bendahara','open-kas','open-keu-santri','open-penagihan','open-fotoupload','open-audit','open-manage'].forEach(function(id) {
         const el = document.getElementById(id);
