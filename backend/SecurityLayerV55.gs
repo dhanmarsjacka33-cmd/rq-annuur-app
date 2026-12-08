@@ -404,7 +404,7 @@ function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
   return false;
 }
 
-function securityTeacherSanitizeAttendanceRatesV55(record) {
+function securityTeacherSanitizeAttendanceRatesV55(record, session) {
   var copy = Object.assign({}, record || {});
   var positionCount = 0;
   var rates = {
@@ -415,6 +415,53 @@ function securityTeacherSanitizeAttendanceRatesV55(record) {
     'RTQ': 20000,
     'Bimbel': 10000
   };
+  var unitByRole = {
+    'Wali PAUDQU': 'PAUDQU',
+    'Pendamping PAUDQU': 'PAUDQU',
+    'TKQ': 'TKQ',
+    'TPQ': 'TPQ',
+    'RTQ': 'RTQ',
+    'Bimbel': 'Bimbel'
+  };
+  var assigned = securityTeacherAssignedClassesV55(session);
+
+  function teacherAssignedToUnit(unit, kelas) {
+    return Object.keys(assigned).some(function (key) {
+      var parts = key.split('|');
+      return parts[0] === unit && (!kelas || parts[1] === kelas);
+    });
+  }
+
+  function teacherExists(name) {
+    var wanted = securityNormalizeNameV55(name);
+    if (!wanted) return false;
+    var sheet = securityAccountSheetV55();
+    var rows = sheet.getDataRange().getValues();
+    if (rows.length <= 1) return false;
+    var h = securityHeaderMapV55(rows[0]);
+    if (h.role === undefined) return false;
+    for (var i = 1; i < rows.length; i++) {
+      if (String(rows[i][h.role] || '').trim().toLowerCase() !== 'guru') continue;
+      var linkedName = h.nama_terkait === undefined ? '' : String(rows[i][h.nama_terkait] || '').trim();
+      var username = h.username === undefined ? '' : String(rows[i][h.username] || '').trim();
+      if (securityNormalizeNameV55(linkedName || username) === wanted) return true;
+    }
+    return false;
+  }
+
+  function validateReplacementTarget(targetKey, role) {
+    var target = String(copy[targetKey] || '').trim();
+    if (!role) {
+      if (target) throw new Error('Nama guru pengganti dikirim tanpa peran pengganti.');
+      return;
+    }
+    if (!target || !teacherExists(target)) {
+      throw new Error('Guru yang digantikan tidak ditemukan pada daftar akun Guru.');
+    }
+    if (securityNormalizeNameV55(target) === securityNormalizeNameV55(session.nama_terkait || session.username)) {
+      throw new Error('Guru tidak dapat mencatat dirinya sendiri sebagai guru yang digantikan.');
+    }
+  }
 
   function validatePosition(roleKey, classKey, rateKey, studentCountKey, isReplacement) {
     var role = String(copy[roleKey] || '').trim();
@@ -428,7 +475,21 @@ function securityTeacherSanitizeAttendanceRatesV55(record) {
       throw new Error('Peran absensi tidak terdaftar: ' + role);
     }
     var expected = rates[role];
-    if (!isReplacement) positionCount++;
+    if (!isReplacement) {
+      positionCount++;
+      var unit = unitByRole[role];
+      if (role === 'Bimbel') {
+        if (!teacherAssignedToUnit(unit, '')) throw new Error('Guru tidak ditugaskan pada unit Bimbel.');
+      } else {
+        var className = String(copy[classKey] || '').trim();
+        if (['A', 'B', 'C'].indexOf(className) === -1) {
+          throw new Error('Kelas untuk posisi ' + role + ' tidak valid.');
+        }
+        if (!teacherAssignedToUnit(unit, className)) {
+          throw new Error('Posisi ' + role + ' ' + className + ' bukan kelas tugas akun Guru ini.');
+        }
+      }
+    }
     if (!isReplacement && role === 'Bimbel') {
       var count = Number(copy[studentCountKey] || 1);
       if (!Number.isInteger(count) || count < 1 || count > 50) {
@@ -437,11 +498,6 @@ function securityTeacherSanitizeAttendanceRatesV55(record) {
       copy[studentCountKey] = count;
       expected = expected * count;
       copy[classKey] = '';
-    } else if (!isReplacement) {
-      var className = String(copy[classKey] || '').trim();
-      if (['A', 'B', 'C'].indexOf(className) === -1) {
-        throw new Error('Kelas untuk posisi ' + role + ' tidak valid.');
-      }
     }
     copy[rateKey] = expected;
   }
@@ -450,12 +506,15 @@ function securityTeacherSanitizeAttendanceRatesV55(record) {
     validatePosition('posisi_' + i + '_peran', 'posisi_' + i + '_kelas',
       'posisi_' + i + '_tarif', 'posisi_' + i + '_murid', false);
   }
-  validatePosition('pengganti_peran', 'pengganti_kelas', 'pengganti_tarif', 'pengganti_murid', true);
-  validatePosition('pengganti_2_peran', 'pengganti_2_kelas', 'pengganti_2_tarif', 'pengganti_2_murid', true);
   if (positionCount > 2) throw new Error('Maksimal dua posisi utama per sesi.');
+  var replacementRole1 = String(copy.pengganti_peran || '').trim();
+  var replacementRole2 = String(copy.pengganti_2_peran || '').trim();
+  validateReplacementTarget('pengganti_untuk', replacementRole1);
+  validatePosition('pengganti_peran', 'pengganti_kelas', 'pengganti_tarif', 'pengganti_murid', true);
+  validateReplacementTarget('pengganti_2_untuk', replacementRole2);
+  validatePosition('pengganti_2_peran', 'pengganti_2_kelas', 'pengganti_2_tarif', 'pengganti_2_murid', true);
   return copy;
 }
-
 function securityPrepareDataRecordV55(sheetName, record, session) {
   var copy = Object.assign({}, record || {});
   if (sheetName === 'Data' && session.role === 'guru') {
@@ -606,7 +665,7 @@ function secureHandleRequestV55(e, method) {
           delete absenPayload.record.force_override;
         }
         if (session.role === 'guru') {
-          try { absenPayload.record = securityTeacherSanitizeAttendanceRatesV55(absenPayload.record); }
+          try { absenPayload.record = securityTeacherSanitizeAttendanceRatesV55(absenPayload.record, session); }
           catch (validationError) { return securityJsonV55({ error: 'ATTENDANCE_RATE_INVALID', message: validationError.message }); }
         }
         absenPayload.record.input_by = session.username;
@@ -625,7 +684,7 @@ function secureHandleRequestV55(e, method) {
           delete updateAbsenPayload.record.force_override;
         }
         if (session.role === 'guru') {
-          try { updateAbsenPayload.record = securityTeacherSanitizeAttendanceRatesV55(updateAbsenPayload.record); }
+          try { updateAbsenPayload.record = securityTeacherSanitizeAttendanceRatesV55(updateAbsenPayload.record, session); }
           catch (validationError) { return securityJsonV55({ error: 'ATTENDANCE_RATE_INVALID', message: validationError.message }); }
         }
         updateAbsenPayload.record.input_by = session.username;
