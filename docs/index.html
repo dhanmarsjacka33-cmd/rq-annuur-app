@@ -239,6 +239,28 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 }
 
 
+/* Semua halaman aplikasi: batasi tinggi wadah agar overflow-y dapat digulir di HP */
+.screen.active{
+  height:calc(100vh - 36px);
+  height:calc(100dvh - 36px);
+  max-height:calc(100vh - 36px);
+  max-height:calc(100dvh - 36px);
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+  padding-bottom:calc(36px + env(safe-area-inset-bottom));
+}
+@media(max-width:520px){
+  .screen.active{
+    height:calc(100vh - 36px);
+    height:calc(100dvh - 36px);
+    max-height:calc(100vh - 36px);
+    max-height:calc(100dvh - 36px);
+  }
+}
 /* Dashboard: area gulir mandiri yang stabil pada browser HP */
 #dashboard-screen.screen.active{
   height:100vh;
