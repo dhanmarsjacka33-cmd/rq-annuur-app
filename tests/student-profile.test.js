@@ -72,7 +72,16 @@ test('daftar tertaut kosong menghasilkan nol profil, bukan seluruh santri', () =
   assert.equal(profiles.length, 0);
 });
 
-test('app utama memakai normalisasi bersama dari modul profil', () => {
+test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () => {
   assert.match(appSource, /window\.StudentProfileTools\s*\?\s*window\.StudentProfileTools\.normalizeName/);
-  assert.ok(htmlSource.indexOf('student-profile.js') < htmlSource.indexOf('app.js'));
+  assert.ok(htmlSource.includes('id="student-profile-screen"'));
+  assert.ok(htmlSource.includes('<script src="student-profile.js"></script>'));
+  const profileScript = htmlSource.indexOf('<script src="student-profile.js"></script>');
+  const appScript = htmlSource.indexOf('<script src="app.js"></script>');
+  assert.ok(profileScript >= 0 && appScript > profileScript);
+  assert.match(appSource, /function loadStudentProfileData\(\)/);
+  assert.match(appSource, /function renderStudentProfileDetail\(\)/);
+  assert.match(appSource, /window\.openStudentProfile\s*=\s*function/);
+  assert.match(appSource, /document\.getElementById\('open-profile'\)\.addEventListener/);
+  assert.match(appSource, /document\.getElementById\('profile-refresh'\)\.addEventListener/);
 });
