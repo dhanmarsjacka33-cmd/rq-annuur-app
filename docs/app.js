@@ -3837,7 +3837,7 @@ function renderStudentProfileDetail() {
     if (category === 'Tabungan Masuk') savings += amount;
     if (category === 'Tarik Tabungan') savings -= amount;
   });
-  const tunggakan = profile.unit ? window.getTunggakan(profile.name, profile.unit) : { total: 0, missing: [] };
+  const tunggakan = profile.unit && !profile.legacyLinkAmbiguous && !profile.identityNeedsReview ? window.getTunggakan(profile.name, profile.unit) : { total: 0, missing: [] };
   const recentAcademic = academic.filter(function (r) { return !!r.type; })
     .sort(function (a, b) { return new Date(b.date || 0) - new Date(a.date || 0); }).slice(0, 6);
   const recentFinance = finance.slice().sort(function (a, b) {
@@ -3847,8 +3847,8 @@ function renderStudentProfileDetail() {
   const idLabel = profile.student_id
     ? 'ID Santri: ' + profile.student_id
     : 'ID permanen belum diterapkan';
-  const warning = profile.identityNeedsReview
-    ? '<div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><b>Perlu verifikasi identitas.</b><br>Nama ini muncul pada lebih dari satu kemungkinan data master atau belum memiliki master yang cocok. Riwayat lama, foto, dan keuangan yang tidak dapat dipastikan tidak digabung otomatis.</div>'
+  const warning = profile.legacyLinkAmbiguous || profile.identityNeedsReview
+    ? '<div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><b>Perlu verifikasi riwayat lama.</b><br>Nama ini memiliki lebih dari satu kemungkinan kecocokan atau belum memiliki master yang jelas. Riwayat tanpa student_id, foto, dan tagihan yang tidak dapat dipastikan tidak digabung otomatis.</div>'
     : '';
 
   const imageUrl = photos.length && /^https:\/\/drive\.google\.com\//.test(String(photos[0].url || ''))
