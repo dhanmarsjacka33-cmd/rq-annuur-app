@@ -169,16 +169,18 @@ function matchName(str) {
     .trim();
 }
 
-// Fungsi baru: Hanya ambil guru yang terdaftar aktif (bukan dari riwayat lama)
+// Daftar guru aktif diambil dari baris master santri saat ini, bukan dari riwayat transaksi.
+// Syarat child_name + unit + kelas mengikuti definisi baris master santri di backend.
 function getUniqueActiveGurus() {
   const map = new Map();
   records.forEach(function(r) {
-    if (r.guru && (!r.type || r.type.trim() === '')) {
-      const norm = normalizeName(r.guru);
-      map.set(norm.toLowerCase(), norm);
-    }
+    if (!r || String(r.type || '').trim() !== '') return;
+    if (!r.child_name || !r.unit || !r.kelas || !r.guru) return;
+    const label = formatStandardName(String(r.guru).trim());
+    const key = attendanceTeacherKey(label);
+    if (key && !map.has(key)) map.set(key, label);
   });
-  return Array.from(map.values()).sort();
+  return Array.from(map.values()).sort(function(a, b) { return a.localeCompare(b, 'id'); });
 }
 
 function formatMonthYear(ym) {
@@ -1731,7 +1733,9 @@ window.renderGuruDashboard = function() {
   try { renderGuruRekapMinggu(); } catch(e) {}
 };
 
-// Kunci pencocokan guru: abaikan perbedaan kapitalisasi, aksen, dan tanda baca.
+// Kunci pencocokan nama guru: normalisasi kapitalisasi, aksen, dan tanda baca,
+// tetapi pertahankan token gelar (S.Pd, M.Pd, S.Ag, dan seterusnya).
+// Dua nama dengan gelar berbeda tidak boleh otomatis digabung sebelum ada guru_id.
 function attendanceTeacherKey(value) {
   return String(value || '').normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -2027,7 +2031,7 @@ function initKalenderGuru() {
   const role = activeUser.role.toLowerCase();
   kalenderState.month = new Date().toISOString().slice(0, 7);
   if (role === 'bendahara') {
-    const guruList = getUniqueAbsensiGurus();
+    const guruList = getUniqueActiveGurus();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) {
       sel.innerHTML = '<option value="">-- Semua Guru --</option>' + guruList.map(function(g) { return '<option value="' + g + '">' + g + '</option>'; }).join('');
@@ -2103,7 +2107,8 @@ window.showKalenderDetail = function(dateStr) {
   kalenderSelectedDate = dateStr;
   const guruFilter = kalenderState.guru;
   const data = recordsAbsensiGuru.filter(function(a) {
-    return a.date.startsWith(dateStr) && (!guruFilter || a.guru === guruFilter);
+    return attendanceDateKey(a.date) === dateStr &&
+      (!guruFilter || attendanceTeacherKey(a.guru) === attendanceTeacherKey(guruFilter));
   });
   document.getElementById('kal-detail-date').textContent = formatDate(dateStr);
   const listEl = document.getElementById('kal-detail-list');
