@@ -1734,10 +1734,10 @@ window.renderGuruDashboard = function() {
 // Kunci pencocokan guru: abaikan perbedaan kapitalisasi, aksen, dan tanda baca.
 function attendanceTeacherKey(value) {
   return String(value || '').normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -1757,8 +1757,16 @@ function getUniqueAbsensiGurus() {
 
 function attendanceDateKey(value) {
   const raw = String(value || '').trim();
-  const iso = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1];
+  const local = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (local) {
+    const day = Number(local[1]), month = Number(local[2]), year = Number(local[3]);
+    const check = new Date(year, month - 1, day);
+    if (check.getFullYear() === year && check.getMonth() === month - 1 && check.getDate() === day) {
+      return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    }
+  }
   const parsed = new Date(raw);
   if (isNaN(parsed.getTime())) return '';
   return parsed.getFullYear() + '-' +
