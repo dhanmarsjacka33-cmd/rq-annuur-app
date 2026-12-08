@@ -87,8 +87,11 @@ function createSecurityContext() {
       return { getBytes() { return Array.from(Buffer.from(String(value), 'utf8'), b => b > 127 ? b - 256 : b); } };
     },
     computeHmacSha256Signature(value, key) {
-      const valueBytes = Buffer.from(value.map(b => b & 255));
-      const keyBytes = Buffer.from(key.map(b => b & 255));
+      const toBuffer = input => typeof input === 'string'
+        ? Buffer.from(input, 'utf8')
+        : Buffer.from(input.map(b => b & 255));
+      const valueBytes = toBuffer(value);
+      const keyBytes = toBuffer(key);
       return Array.from(crypto.createHmac('sha256', keyBytes).update(valueBytes).digest(), b => b > 127 ? b - 256 : b);
     }
   };
