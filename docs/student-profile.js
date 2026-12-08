@@ -25,7 +25,7 @@
 
   function buildProfiles(dataRows, linkedNames) {
     const rows = Array.isArray(dataRows) ? dataRows : [];
-    const allowed = Array.isArray(linkedNames) && linkedNames.length
+    const allowed = Array.isArray(linkedNames)
       ? new Set(linkedNames.map(normalizeName).filter(Boolean))
       : null;
     const profilesByKey = new Map();
