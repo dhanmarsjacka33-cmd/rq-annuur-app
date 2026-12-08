@@ -1,0 +1,37 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const source = fs.readFileSync(path.join(__dirname, '../backend/SecurityLayerV55.gs'), 'utf8');
+
+test('request dispatcher derives sessions from server-side account data', () => {
+  assert.match(source, /function secureHandleRequestV55/);
+  assert.match(source, /securityValidateSessionV55\(payload\.token\)/);
+  assert.match(source, /securityAccountByUsernameV55\(saved\.username\)/);
+});
+
+test('role and sheet authorization is enforced in the backend', () => {
+  assert.match(source, /function securityAllowedSheetsV55/);
+  assert.match(source, /securityAllowedSheetsV55\(action, sheetName, session\.role\)/);
+  assert.match(source, /securityRequireRoleV55\(session, \['admin', 'bendahara'\]\)/);
+});
+
+test('password migration and session expiry are implemented', () => {
+  assert.match(source, /V55\$/);
+  assert.match(source, /securityHashPasswordV55\(password\)/);
+  assert.match(source, /Date\.now\(\) - Number\(saved\.created\) > ttlMs/);
+});
+
+test('security layer does not embed default credentials or example personal data', () => {
+  assert.doesNotMatch(source, /123456/);
+  assert.doesNotMatch(source, /08123456789/);
+  assert.doesNotMatch(source, /Alesha Mehrunisa Wasifa/);
+});
+
+test('Wali data is filtered to linked children and read-only', () => {
+  assert.match(source, /state\.data = \(state\.data \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.keuSantri = \(state\.keuSantri \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.fotoSantri = \(state\.fotoSantri \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
+});
