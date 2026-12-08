@@ -1,0 +1,26 @@
+name: Finance integrity tests
+
+on:
+  pull_request:
+    paths:
+      - 'docs/finance-integrity.js'
+      - 'tests/**'
+      - '.github/workflows/finance-integrity-tests.yml'
+  push:
+    branches:
+      - main
+      - feature/finance-integrity-checker
+    paths:
+      - 'docs/finance-integrity.js'
+      - 'tests/**'
+      - '.github/workflows/finance-integrity-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/*.test.js
