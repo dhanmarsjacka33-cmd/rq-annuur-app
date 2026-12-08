@@ -15,7 +15,7 @@
   }
 
   function norm(value) {
-    return text(value).normalize('NFKC').toLowerCase().replace(/\\s+/g, ' ');
+    return text(value).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
   }
 
   function date10(value) {
@@ -105,7 +105,7 @@
 
     kas.forEach(function (row) {
       const note = text(row.keterangan);
-      const re = /\\[AUTO-IURAN:([^\\]]+)\\]/g;
+      const re = /\[AUTO-IURAN:([^\]]+)\]/g;
       let match;
       while ((match = re.exec(note)) !== null) {
         const sourceId = text(match[1]);
