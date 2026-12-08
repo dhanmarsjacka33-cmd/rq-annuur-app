@@ -516,6 +516,23 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <button id="btn-absen-masuk-guru" class="w-full mt-4 bg-gradient-to-r from-[#FFD166] to-[#FFB085] text-[#0d5563] rounded-xl py-3 text-xs font-extrabold shadow-md">📍 Absen Kehadiran</button>
     <p id="guru-live-status-absen" class="text-[11px] font-bold mt-2 text-center text-white"></p>
   </div>
+  <div id="teacher-workspace" class="mt-4 rounded-[24px] border p-4 is-hidden" style="background:var(--card);border-color:var(--border)">
+    <div class="mb-3">
+      <h3 class="font-extrabold text-sm">🧭 Ruang Kerja Guru</h3>
+      <p class="text-[10px] mt-1" style="color:var(--text-muted)">Pilih kegiatan harian tanpa perlu mencari menu satu per satu.</p>
+    </div>
+    <div class="grid grid-cols-3 gap-2">
+      <button id="teacher-action-setoran" type="button" class="rounded-xl p-3 text-center" style="background:#FFF2D4;color:#805000">
+        <span class="text-2xl block">📖</span><span class="text-[10px] font-extrabold block mt-1">Isi Setoran</span>
+      </button>
+      <button id="teacher-action-absen" type="button" class="rounded-xl p-3 text-center" style="background:#DDF3F8;color:#07566A">
+        <span class="text-2xl block">✅</span><span class="text-[10px] font-extrabold block mt-1">Absen Santri</span>
+      </button>
+      <button id="teacher-action-poin" type="button" class="rounded-xl p-3 text-center" style="background:#E3F6EA;color:#17613C">
+        <span class="text-2xl block">⭐</span><span class="text-[10px] font-extrabold block mt-1">Tambah Poin</span>
+      </button>
+    </div>
+  </div>
   <div id="menu-container" class="mt-6 space-y-4">
     <!-- KATEGORI AKADEMIK -->
     <div>
