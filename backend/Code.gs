@@ -10,7 +10,7 @@ function getSheetUrl() {
   return url;
 }
 const SHEET_URL = getSheetUrl();
-const SESSION_TTL = 3600; // 1 jam
+const SESSION_TTL = 30 * 24 * 60 * 60; // 30 hari tanpa aktivitas
 
 function createSession(username, role) {
   const token = Utilities.getUuid();
@@ -1026,9 +1026,11 @@ function securityVerifyPasswordV55(stored, supplied) {
 
 function securityCreateSessionV55(account) {
   var token = Utilities.getUuid();
+  var now = Date.now();
   PropertiesService.getScriptProperties().setProperty('sess_' + token, JSON.stringify({
     username: account.username,
-    created: Date.now()
+    created: now,
+    lastSeen: now
   }));
   return token;
 }
@@ -1052,8 +1054,13 @@ function securityValidateSessionV55(token) {
     return null;
   }
 
-  var ttlMs = (typeof SESSION_TTL === 'number' && SESSION_TTL > 0 ? SESSION_TTL : 3600) * 1000;
-  if (!saved.created || Date.now() - Number(saved.created) > ttlMs) {
+  // Sesi bertahan selama 30 hari sejak aktivitas terakhir.
+  // lastSeen ditulis paling banyak sekali setiap 12 jam untuk mengurangi
+  // operasi PropertiesService, tetapi tetap memperpanjang sesi saat digunakan.
+  var now = Date.now();
+  var ttlSeconds = (typeof SESSION_TTL === 'number' && SESSION_TTL > 0 ? SESSION_TTL : 30 * 24 * 60 * 60);
+  var lastActivity = Number(saved.lastSeen || saved.created);
+  if (!isFinite(lastActivity) || lastActivity <= 0 || now - lastActivity > ttlSeconds * 1000) {
     props.deleteProperty(key);
     return null;
   }
@@ -1065,11 +1072,18 @@ function securityValidateSessionV55(token) {
     props.deleteProperty(key);
     return null;
   }
+
+  if (!saved.lastSeen || now - Number(saved.lastSeen) >= 12 * 60 * 60 * 1000) {
+    saved.lastSeen = now;
+    props.setProperty(key, JSON.stringify(saved));
+  }
+
   return {
     username: account.username,
     role: account.role,
     nama_terkait: account.nama_terkait || '',
-    created: Number(saved.created)
+    created: Number(saved.created),
+    lastSeen: Number(saved.lastSeen || saved.created)
   };
 }
 
