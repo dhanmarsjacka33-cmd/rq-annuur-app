@@ -50,3 +50,14 @@ test('endpoint mutasi umum tidak bisa digunakan untuk menulis absensi guru', () 
   assert.match(source, /batchSheet === 'AbsensiGuru'/);
   assert.match(source, /updateSheet === 'AbsensiGuru'/);
 });
+
+test('Guru hanya menerima foto dan pencapaian santri dari kelas tugasnya', () => {
+  assert.match(source, /allowedStudents\[securityNormalizeNameV55\(row\.child_name\)\]/);
+  assert.match(source, /state\.fotoSantri = \(state\.fotoSantri \|\| \[\]\)\.filter/);
+  assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
+});
+
+test('Guru tidak dapat melewati validasi duplikat dengan force_override', () => {
+  assert.match(source, /delete absenPayload\.record\.force_override/);
+  assert.match(source, /delete updateAbsenPayload\.record\.force_override/);
+});
