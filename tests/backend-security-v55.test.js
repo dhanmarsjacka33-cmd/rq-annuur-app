@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
 
 const source = fs.readFileSync(path.join(__dirname, '../backend/SecurityLayerV55.gs'), 'utf8');
 
@@ -74,4 +76,68 @@ test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser'
 
 test('Wali tidak memiliki endpoint tulis log aktivitas', () => {
   assert.match(source, /case 'logAktivitas':[\s\S]*?securityRequireRoleV55\(session, \['admin', 'bendahara', 'guru'\]\)/);
+});
+
+
+function createSecurityContext() {
+  const properties = {};
+  const Utilities = {
+    getUuid() { return '12345678-1234-1234-1234-123456789abc'; },
+    newBlob(value) {
+      return { getBytes() { return Array.from(Buffer.from(String(value), 'utf8'), b => b > 127 ? b - 256 : b); } };
+    },
+    computeHmacSha256Signature(value, key) {
+      const valueBytes = Buffer.from(value.map(b => b & 255));
+      const keyBytes = Buffer.from(key.map(b => b & 255));
+      return Array.from(crypto.createHmac('sha256', keyBytes).update(valueBytes).digest(), b => b > 127 ? b - 256 : b);
+    }
+  };
+  const context = {
+    Utilities,
+    PropertiesService: {
+      getScriptProperties() {
+        return {
+          getProperty(key) { return properties[key] || null; },
+          setProperty(key, value) { properties[key] = value; }
+        };
+      }
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  return { context, properties };
+}
+
+test('PBKDF2-HMAC-SHA256 matches the standard Node.js PBKDF2 output', () => {
+  const { context } = createSecurityContext();
+  context.securityPasswordPepperV55 = () => 'TEST_PEPPER';
+  const actual = context.securityPasswordDigestV55('correct horse', '00112233445566778899aabbccddeeff', 10000);
+  const expected = crypto.pbkdf2Sync(
+    Buffer.from('correct horse|TEST_PEPPER'),
+    Buffer.from('00112233445566778899aabbccddeeff'),
+    10000,
+    32,
+    'sha256'
+  ).toString('hex');
+  assert.equal(actual, expected);
+});
+
+test('password hash baru diverifikasi dan password salah ditolak', () => {
+  const { context } = createSecurityContext();
+  context.securityPasswordPepperV55 = () => 'TEST_PEPPER';
+  const stored = context.securityHashPasswordV55('secret-123');
+  assert.match(stored, /^V55PBKDF2\$10000\$/);
+  assert.equal(context.securityVerifyPasswordV55(stored, 'secret-123').valid, true);
+  assert.equal(context.securityVerifyPasswordV55(stored, 'salah').valid, false);
+  assert.equal(context.securityVerifyPasswordV55(stored, 'secret-123').needsUpgrade, false);
+});
+
+test('password plaintext dan hash HMAC sementara ditingkatkan setelah login sukses', () => {
+  const { context } = createSecurityContext();
+  context.securityPasswordPepperV55 = () => 'TEST_PEPPER';
+  const legacyDigest = context.securityLegacyPasswordDigestV55('plain-123', 'old-salt');
+  const legacyHmac = 'V55$old-salt$' + legacyDigest;
+  assert.equal(context.securityVerifyPasswordV55(legacyHmac, 'plain-123').needsUpgrade, true);
+  assert.equal(context.securityVerifyPasswordV55('plain-123', 'plain-123').needsUpgrade, true);
+  assert.equal(context.securityVerifyPasswordV55('', '').valid, false);
 });
