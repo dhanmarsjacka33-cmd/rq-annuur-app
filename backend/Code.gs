@@ -390,10 +390,10 @@ function normalizeAbsensiDateV55(value, timeZone) {
   }
   var raw = String(value == null ? '' : value).trim();
   if (!raw) return '';
-  var iso = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+  var iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1];
   // Format teks lokal Indonesia: DD/MM/YYYY, DD-MM-YYYY, atau DD.MM.YYYY.
-  var local = raw.match(/^(\\d{1,2})[\\/. -](\\d{1,2})[\\/. -](\\d{4})$/);
+  var local = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
   if (local) {
     var day = Number(local[1]), month = Number(local[2]), year = Number(local[3]);
     var check = new Date(year, month - 1, day);
@@ -579,7 +579,12 @@ function getAllAppState(payload) {
       const obj = {};
       for (let j = 0; j < h.length; j++) {
         let v = data[i][j];
-        if (v instanceof Date) v = v.toISOString();
+        if (v instanceof Date) {
+          // Kirim tanggal absensi sebagai tanggal lokal Sheet, bukan ISO UTC.
+          v = sheetName === 'AbsensiGuru' && h[j] === 'date'
+            ? Utilities.formatDate(v, ss.getSpreadsheetTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd')
+            : v.toISOString();
+        }
         obj[h[j]] = v;
       }
       obj.__backendId = obj.record_id;
