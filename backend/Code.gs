@@ -410,7 +410,7 @@ function normalizeAbsensiDateV55(value, timeZone) {
 // Nama lain tetap dibandingkan lengkap (termasuk gelar) sampai memiliki guru_id.
 function normalizeTeacherIdentityV55(value) {
   var normalized = securityNormalizeNameV55(value);
-  var base = normalized.replace(/(?:\\s+(?:(?:s|m)\\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
+  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
   return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
 }
 
