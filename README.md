@@ -1,67 +1,58 @@
-# rq-annuur-app
 # 📖 Mutaba'ah RQ An-Nuur
 
 Aplikasi web untuk pencatatan mutaba'ah santri, absensi guru, keuangan, dan penggajian RQ An-Nuur.
 
-## 🌐 Arsitektur
+## Arsitektur
 
-- **Frontend**: GitHub Pages (static HTML/CSS/JS)
+- **Frontend**: GitHub Pages (folder `docs/`)
 - **Backend**: Google Apps Script (Web App JSON API)
 - **Database**: Google Sheets
 
-## 📂 File
+## Struktur file
 
-| File | Deskripsi |
-|------|-----------|
-| `index.html` | Struktur HTML + CSS |
-| `app.js` | Semua logika aplikasi |
-| `api.js` | Layer komunikasi ke Apps Script |
-| `Code.gs` | Backend (upload ke Apps Script) |
+| File | Fungsi |
+|---|---|
+| `docs/index.html` | Struktur halaman dan tampilan |
+| `docs/app.js` | Logika aplikasi |
+| `docs/api.js` | Komunikasi frontend dengan Apps Script |
+| Google Apps Script | Backend dan validasi akses/data (dikelola di Apps Script) |
 
-## 🚀 Cara Deploy
+> Kode backend Apps Script tidak tersedia di repositori ini. Jangan menganggap perubahan frontend saja sudah mengamankan API.
 
-### A. Backend (Sekali saja)
+## Deploy
 
-1. Buka https://script.google.com → project Anda
-2. Replace isi `Code.gs` dengan file `Code.gs` di repo ini
-3. **Deploy** → **Manage deployments** → **Edit** (ikon ✏️)
-4. Version: **New version** → **Deploy**
-5. Copy URL `/exec` dan pastikan sudah di-paste di `api.js` baris pertama
+### Backend Google Apps Script
 
-### B. Frontend
+1. Buka project Apps Script yang digunakan aplikasi.
+2. Periksa perubahan pada `Code.gs`.
+3. Jika perubahan backend sudah diuji dan disetujui, buat deployment versi baru melalui **Deploy → Manage deployments → Edit → New version → Deploy**.
+4. Pastikan URL Web App yang aktif sesuai dengan nilai `GAS_URL` pada `docs/api.js`.
 
-1. Push `index.html`, `app.js`, `api.js` ke repo ini
-2. **Settings** → **Pages** → Source: `main` / `(root)` → **Save**
-3. Tunggu 2 menit → akses `https://USERNAME.github.io/REPO_NAME/`
+### Frontend GitHub Pages
 
-### C. Setiap Edit Backend
+1. Periksa perubahan pada folder `docs/`.
+2. Gabungkan perubahan ke branch produksi hanya setelah pemeriksaan dan persetujuan.
+3. Pastikan GitHub Pages menggunakan folder `docs/` dari branch yang benar.
 
-Setiap kali Anda edit `Code.gs` di editor Apps Script, **WAJIB redeploy**:
-> Deploy → Manage deployments → Edit (✏️) → New version → Deploy
+## Akun dan keamanan
 
-Tanpa ini, perubahan tidak akan terlihat.
+- Jangan menyimpan atau menerbitkan username/password bawaan, token, URL rahasia, atau kredensial di repositori publik.
+- Ganti kredensial awal yang pernah digunakan dan pastikan setiap pengguna memiliki akun sendiri.
+- Password harus diverifikasi di backend menggunakan hash yang kuat dengan salt; jangan menyimpan password dalam teks biasa.
+- Hak akses harus diperiksa di setiap endpoint backend. Menyembunyikan menu di frontend bukan pengamanan.
+- Jangan mengirim token atau data pribadi ke log publik.
 
-## 👥 Akun Default
+## Catatan data
 
-| Role | Username | Password |
-|------|----------|----------|
-| Guru | `guru` | `123456` |
-| Wali | `wali` | `123456` |
-| Bendahara | `bendahara` | `123456` |
+- Semua waktu aplikasi menggunakan WIB (UTC+7), kecuali bagian yang secara eksplisit menggunakan zona waktu lain.
+- Data yang dimuat dapat dibatasi berdasarkan peran dan rentang waktu. Perubahan batas pemuatan harus mempertimbangkan kebutuhan laporan dan performa.
+- Lakukan backup sebelum migrasi skema atau perubahan data massal.
+- Uji perubahan pada salinan data sebelum diterapkan ke spreadsheet aktif.
 
-⚠️ **Ganti password default segera setelah deploy pertama!**
+## Alur kontribusi yang aman
 
-## 🔧 Troubleshooting
-
-| Masalah | Solusi |
-|---------|--------|
-| "Gagal terhubung ke server" | Cek `GAS_URL` di `api.js`, pastikan deployment access = **Anyone** |
-| Data tidak muncul | Cek console browser (F12) → Network → lihat request `/exec` |
-| Perubahan backend tidak terlihat | Lupa redeploy → lakukan langkah C di atas |
-| Sheet `RekapGaji` tidak ada | Backend akan auto-create saat pertama kali dipanggil |
-
-## 📝 Catatan
-
-- Semua waktu menggunakan WIB (UTC+7)
-- Data >2 bulan otomatis di-filter untuk performa (kecuali bendahara/admin yang fetch all)
-- Password masih plain-text di Sheet — untuk keamanan lebih tinggi, tambahkan hash SHA-256 di backend
+1. Buat branch pengembangan dari `main`.
+2. Kerjakan satu kelompok perubahan yang terukur.
+3. Jalankan pemeriksaan sintaks dan pengujian regresi.
+4. Buka Pull Request dengan daftar file dan risiko perubahan.
+5. Merge dan deploy hanya setelah mendapat persetujuan pemilik aplikasi.
