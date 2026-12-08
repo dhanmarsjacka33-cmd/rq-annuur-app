@@ -35,3 +35,18 @@ test('Wali data is filtered to linked children and read-only', () => {
   assert.match(source, /state\.fotoSantri = \(state\.fotoSantri \|\| \[\]\)\.filter/);
   assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
 });
+
+test('Guru dibatasi pada kelas tugas dan santri dalam kelas tersebut', () => {
+  assert.match(source, /function securityTeacherOwnsStudentRecordV55/);
+  assert.match(source, /function securityTeacherAssignedClassesV55/);
+  assert.match(source, /function securityFilterTeacherDataV55/);
+  assert.match(source, /securityTeacherOwnsStudentRecordV55\(record, session\)/);
+  assert.match(source, /securityTeacherOwnsStudentRecordV55\(prepared, session\)/);
+  assert.match(source, /securityFilterTeacherDataV55\(result, session\)/);
+});
+
+test('endpoint mutasi umum tidak bisa digunakan untuk menulis absensi guru', () => {
+  assert.match(source, /sheetName === 'AbsensiGuru'/);
+  assert.match(source, /batchSheet === 'AbsensiGuru'/);
+  assert.match(source, /updateSheet === 'AbsensiGuru'/);
+});
