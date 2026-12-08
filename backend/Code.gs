@@ -93,6 +93,57 @@ function identityReadRowsV56(ss, sheetName) {
   });
 }
 
+function identityBuildLookupMapsV56(ss) {
+  var studentByKey = {}, studentByName = {}, guruByKey = {};
+  identityReadRowsV56(ss, 'MasterSantri').forEach(function(r) {
+    var id = String(r.student_id || '').trim();
+    if (!id) return;
+    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+    if (key) {
+      if (studentByKey[key] && studentByKey[key] !== id) studentByKey[key] = '';
+      else studentByKey[key] = id;
+    }
+    var nameKey = securityNormalizeNameV55(r.nama);
+    if (nameKey) {
+      if (studentByName[nameKey] && studentByName[nameKey] !== id) studentByName[nameKey] = '';
+      else studentByName[nameKey] = id;
+    }
+  });
+  identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
+    var id = String(r.guru_id || '').trim();
+    if (!id) return;
+    var keys = [String(r.nama_kunci || '').trim(), identityNormalizeTeacherKeyV56(r.nama)];
+    try {
+      var aliases = JSON.parse(String(r.alias_json || '[]'));
+      if (Array.isArray(aliases)) aliases.forEach(function(alias) { keys.push(identityNormalizeTeacherKeyV56(alias)); });
+    } catch (err) {}
+    keys.filter(Boolean).forEach(function(key) {
+      if (guruByKey[key] && guruByKey[key] !== id) guruByKey[key] = '';
+      else guruByKey[key] = id;
+    });
+  });
+  return { studentByKey: studentByKey, studentByName: studentByName, guruByKey: guruByKey };
+}
+
+function identityAttachIdsV56(sheetName, record, maps) {
+  var copy = Object.assign({}, record || {});
+  maps = maps || { studentByKey: {}, studentByName: {}, guruByKey: {} };
+  if (!copy.student_id && copy.child_name) {
+    var exactStudent = identityNormalizeStudentKeyV56(copy.child_name, copy.unit, copy.kelas);
+    var studentId = exactStudent && maps.studentByKey[exactStudent];
+    if (!studentId) {
+      var nameKey = securityNormalizeNameV55(copy.child_name);
+      studentId = nameKey && maps.studentByName[nameKey];
+    }
+    if (studentId) copy.student_id = studentId;
+  }
+  if (!copy.guru_id && copy.guru) {
+    var teacherKey = identityNormalizeTeacherKeyV56(copy.guru);
+    if (teacherKey && maps.guruByKey[teacherKey]) copy.guru_id = maps.guruByKey[teacherKey];
+  }
+  return copy;
+}
+
 // Audit ini hanya membaca Spreadsheet. Jalankan dari Apps Script Editor
 // setelah backend V56 dipasang; tidak membuat sheet, ID, atau mengubah data.
 function previewIdentityMigrationV56() {
@@ -337,7 +388,8 @@ function simpanAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('AbsensiGuru');
-  const r = payload.record;
+  const identityMaps = identityBuildLookupMapsV56(ss);
+  const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const today = r.date.split('T')[0];
 
   const rows = sheet.getDataRange().getValues();
@@ -422,7 +474,8 @@ function updateAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('AbsensiGuru');
-  const r = payload.record;
+  const identityMaps = identityBuildLookupMapsV56(ss);
+  const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const targetId = r.record_id || r.__backendId;
 
   if (!targetId) {
@@ -759,6 +812,7 @@ function saveSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
 
   if (sheetName === 'Data' && record.type === 'Absensi' && record.child_name && record.date) {
     const today = record.date.split('T')[0];
@@ -800,6 +854,7 @@ function saveBatchData(sheetName, records) {
   if (!records || records.length === 0) return { sukses: false, error: 'Tidak ada data' };
 
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const identityMaps = identityBuildLookupMapsV56(ss);
   const rows = [];
   const results = [];
 
@@ -814,6 +869,7 @@ function saveBatchData(sheetName, records) {
   }
 
   records.forEach(function(record, idx) {
+    record = identityAttachIdsV56(sheetName, record, identityMaps);
     const errors = validateRecord(sheetName, record);
     if (errors.length > 0) {
       results.push({ ok: false, error: 'VALIDASI', messages: errors, name: record.child_name, index: idx });
@@ -858,6 +914,7 @@ function updateSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const targetId = record.record_id || record.__backendId;
   const idI = headers.indexOf('record_id');
