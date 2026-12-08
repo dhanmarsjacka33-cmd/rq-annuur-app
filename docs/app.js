@@ -176,8 +176,9 @@ function getUniqueActiveGurus() {
   records.forEach(function(r) {
     if (!r || String(r.type || '').trim() !== '') return;
     if (!r.child_name || !r.unit || !r.kelas || !r.guru) return;
-    const label = formatStandardName(String(r.guru).trim());
-    const key = attendanceTeacherKey(label);
+    const rawLabel = formatStandardName(String(r.guru).trim());
+    const key = attendanceTeacherKey(rawLabel);
+    const label = key === 'sifa fauziah' ? 'Sifa Fauziah' : rawLabel;
     if (key && !map.has(key)) map.set(key, label);
   });
   return Array.from(map.values()).sort(function(a, b) { return a.localeCompare(b, 'id'); });
@@ -1737,12 +1738,20 @@ window.renderGuruDashboard = function() {
 // tetapi pertahankan token gelar (S.Pd, M.Pd, S.Ag, dan seterusnya).
 // Dua nama dengan gelar berbeda tidak boleh otomatis digabung sebelum ada guru_id.
 function attendanceTeacherKey(value) {
-  return String(value || '').normalize('NFKD')
+  const normalized = String(value || '').normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  // Alias eksplisit: pengguna memastikan semua variasi gelar atas nama
+  // Sifa Fauziah merujuk pada satu orang yang sama.
+  const sifaBase = normalized.replace(/(?:\\s+(?:(?:s|m)\\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
+  if (sifaBase === 'sifa fauziah') return 'sifa fauziah';
+
+  // Nama guru lain tetap mempertahankan gelar agar tidak salah digabung.
+  return normalized;
 }
 
 // Gabungkan guru dari master/riwayat akademik DAN riwayat AbsensiGuru.
@@ -1752,8 +1761,9 @@ function getUniqueAbsensiGurus() {
   const names = records.map(function(r) { return r && r.guru ? r.guru : ''; })
     .concat(recordsAbsensiGuru.map(function(r) { return r && r.guru ? r.guru : ''; }));
   names.forEach(function(name) {
-    const label = normalizeName(String(name || '').trim());
-    const key = attendanceTeacherKey(label);
+    const rawLabel = formatStandardName(String(name || '').trim());
+    const key = attendanceTeacherKey(rawLabel);
+    const label = key === 'sifa fauziah' ? 'Sifa Fauziah' : rawLabel;
     if (key && !map.has(key)) map.set(key, label);
   });
   return Array.from(map.values()).sort(function(x, y) { return x.localeCompare(y, 'id'); });
