@@ -73,6 +73,7 @@ test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser'
   assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record\)/);
   assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record\)/);
   assert.match(source, /Jumlah murid Bimbel harus 1 sampai 50/);
+  assert.match(source, /Maksimal dua posisi utama per sesi/);
 });
 
 test('Wali tidak memiliki endpoint tulis log aktivitas', () => {
