@@ -1584,3 +1584,136 @@ function secureHandleRequestV55(e, method) {
     });
   }
 }
+
+
+/* ==========================================================
+   AUDIT & PEMULIHAN DATA MASTER SANTRI
+   Fungsi dijalankan manual dari Apps Script Editor.
+   Audit hanya membaca; pemulihan hanya menambah satu baris master
+   setelah identitas dan kelas cocok. Tidak menyentuh transaksi lama.
+   ========================================================== */
+
+function auditMissingStudentMasters() {
+  const ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  const sheet = ss.getSheetByName('Data');
+  if (!sheet) throw new Error('Sheet Data tidak ditemukan');
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+  const h = values[0];
+  const iName = h.indexOf('child_name');
+  const iUnit = h.indexOf('unit');
+  const iKelas = h.indexOf('kelas');
+  const iType = h.indexOf('type');
+  const iGuru = h.indexOf('guru');
+  if ([iName, iUnit, iKelas, iType].some(function(i) { return i < 0; })) {
+    throw new Error('Kolom child_name, unit, kelas, atau type tidak ditemukan');
+  }
+
+  const groups = {};
+  const masterKeys = {};
+  values.slice(1).forEach(function(row) {
+    const name = String(row[iName] || '').trim();
+    const unit = String(row[iUnit] || '').trim();
+    const kelas = String(row[iKelas] || '').trim();
+    const type = String(row[iType] || '').trim();
+    if (!name || !unit || !kelas) return;
+    const key = normalizeStudentName(name) + '|' + unit.toLowerCase() + '|' + kelas.toLowerCase();
+    if (!type) {
+      masterKeys[key] = true;
+      return;
+    }
+    if (!groups[key]) groups[key] = {
+      child_name: name, unit: unit, kelas: kelas,
+      guru: iGuru >= 0 ? String(row[iGuru] || '').trim() : '',
+      transaction_types: {}, transaction_rows: 0
+    };
+    groups[key].transaction_types[type] = true;
+    groups[key].transaction_rows++;
+    if (!groups[key].guru && iGuru >= 0) groups[key].guru = String(row[iGuru] || '').trim();
+  });
+
+  return Object.keys(groups).filter(function(key) {
+    return !masterKeys[key];
+  }).map(function(key) {
+    const item = groups[key];
+    item.transaction_types = Object.keys(item.transaction_types);
+    return item;
+  }).sort(function(a, b) {
+    return a.unit.localeCompare(b.unit) || a.kelas.localeCompare(b.kelas) || a.child_name.localeCompare(b.child_name);
+  });
+}
+
+/**
+ * Pemulihan khusus berdasarkan data yang telah dikonfirmasi pengguna.
+ * Aman dijalankan ulang: tidak membuat baris master kedua.
+ * Jalankan manual dari Apps Script Editor setelah kode diperbarui.
+ */
+function restoreArthiaraMasterRecord() {
+  const target = {
+    child_name: 'Arthiara Nadeera Aura Rizky',
+    unit: 'TPQ',
+    kelas: 'C',
+    guru: 'Ustadz Dhanmars Jacka Anugrah, S.ag'
+  };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.openByUrl(SHEET_URL);
+    const sheet = ss.getSheetByName('Data');
+    if (!sheet) throw new Error('Sheet Data tidak ditemukan');
+    const values = sheet.getDataRange().getValues();
+    if (!values.length) throw new Error('Header Sheet Data tidak ditemukan');
+    const h = values[0];
+    const iName = h.indexOf('child_name');
+    const iUnit = h.indexOf('unit');
+    const iKelas = h.indexOf('kelas');
+    const iGuru = h.indexOf('guru');
+    const iType = h.indexOf('type');
+    if ([iName, iUnit, iKelas, iGuru, iType].some(function(i) { return i < 0; })) {
+      throw new Error('Struktur kolom Sheet Data tidak sesuai');
+    }
+
+    const targetName = normalizeStudentName(target.child_name);
+    let matchingTransaction = false;
+    let matchingMaster = false;
+    let conflictingMaster = [];
+    values.slice(1).forEach(function(row, idx) {
+      if (normalizeStudentName(row[iName]) !== targetName) return;
+      const unit = String(row[iUnit] || '').trim();
+      const kelas = String(row[iKelas] || '').trim();
+      const type = String(row[iType] || '').trim();
+      if (!type) {
+        if (unit === target.unit && kelas === target.kelas) matchingMaster = true;
+        else conflictingMaster.push({ row: idx + 2, unit: unit, kelas: kelas });
+      } else if (unit === target.unit && kelas === target.kelas) {
+        matchingTransaction = true;
+      }
+    });
+
+    if (conflictingMaster.length) {
+      return { ok: false, status: 'CONFLICT', message: 'Nama sudah memiliki baris master pada unit/kelas lain; tidak ada perubahan.', conflicts: conflictingMaster };
+    }
+    if (matchingMaster) {
+      return { ok: true, status: 'ALREADY_EXISTS', message: 'Baris master Arthiara sudah ada; tidak ada baris baru.' };
+    }
+    if (!matchingTransaction) {
+      return { ok: false, status: 'SOURCE_NOT_FOUND', message: 'Riwayat transaksi dengan nama, unit, dan kelas yang cocok tidak ditemukan; tidak ada perubahan.' };
+    }
+
+    const record = {
+      child_name: target.child_name,
+      unit: target.unit,
+      kelas: target.kelas,
+      guru: target.guru,
+      type: '',
+      record_id: 'MASTER_' + Utilities.getUuid()
+    };
+    const newRow = h.map(function(header) {
+      return record[header] !== undefined ? record[header] : '';
+    });
+    sheet.appendRow(newRow);
+    return { ok: true, status: 'RESTORED', message: 'Satu baris master berhasil ditambahkan. Riwayat transaksi lama tidak diubah.', record_id: record.record_id };
+  } finally {
+    lock.releaseLock();
+  }
+}
