@@ -122,7 +122,46 @@ function securityPasswordDigestV55(password, salt, iterations) {
 function securityHashPasswordV55(password) {
   var salt = Utilities.getUuid().replace(/-/g, '');
   var rounds = SECURITY_PBKDF2_ITERATIONS_V55;
-  return 'V55PBKDF2
+  var sep = String.fromCharCode(36);
+  return ['V55PBKDF2', rounds, salt, securityPasswordDigestV55(password, salt, rounds)].join(sep);
+}
+
+function securityConstantTimeEqualV55(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  var diff = a.length ^ b.length;
+  var max = Math.max(a.length, b.length);
+  for (var i = 0; i < max; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+function securityVerifyPasswordV55(stored, supplied) {
+  stored = String(stored == null ? '' : stored);
+  supplied = String(supplied == null ? '' : supplied);
+  if (!stored || !supplied) return { valid: false, needsUpgrade: false };
+  var parts = stored.split(String.fromCharCode(36));
+  if (parts.length === 4 && parts[0] === 'V55PBKDF2') {
+    var rounds = Number(parts[1]);
+    if (!Number.isInteger(rounds) || rounds < 10000 || rounds > 50000 || !/^[a-fA-F0-9]{32}$/.test(parts[2])) {
+      return { valid: false, needsUpgrade: false };
+    }
+    return {
+      valid: securityConstantTimeEqualV55(securityPasswordDigestV55(supplied, parts[2], rounds), parts[3]),
+      needsUpgrade: false
+    };
+  }
+  // Kompatibilitas untuk hash HMAC sementara yang dibuat versi awal v5.5.
+  if (parts.length === 3 && parts[0] === 'V55') {
+    return {
+      valid: securityConstantTimeEqualV55(securityLegacyPasswordDigestV55(supplied, parts[1]), parts[2]),
+      needsUpgrade: true
+    };
+  }
+  // Password teks lama hanya diterima sekali dan langsung di-upgrade saat login sukses.
+  return { valid: securityConstantTimeEqualV55(stored, supplied), needsUpgrade: true };
+}
 
 function securityCreateSessionV55(account) {
   var token = Utilities.getUuid();
