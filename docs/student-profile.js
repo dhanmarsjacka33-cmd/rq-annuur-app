@@ -12,11 +12,11 @@
   function normalizeName(value) {
     if (!value) return '';
     let s = String(value).normalize('NFKD')
-      .replace(/\\p{M}/gu, '')
-      .replace(/[\\u200B-\\u200D\\u2060\\uFEFF]/g, '')
+      .replace(/\p{M}/gu, '')
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
       .toLowerCase()
-      .replace(/[\\p{P}\\p{S}]+/gu, ' ')
-      .replace(/\\s+/g, ' ')
+      .replace(/[\p{P}\p{S}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
     const words = s ? s.split(' ') : [];
     if (words[0] === 'm') words[0] = 'muhammad';
