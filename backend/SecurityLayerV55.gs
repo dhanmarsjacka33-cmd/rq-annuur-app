@@ -114,6 +114,7 @@ function securityConstantTimeEqualV55(a, b) {
 function securityVerifyPasswordV55(stored, supplied) {
   stored = String(stored == null ? '' : stored);
   supplied = String(supplied == null ? '' : supplied);
+  if (!stored || !supplied) return { valid: false, needsUpgrade: false };
   var parts = stored.split('$');
   if (parts.length === 3 && parts[0] === 'V55') {
     return {
@@ -266,7 +267,7 @@ function securityTeacherOwnsClassV55(record, session) {
 }
 
 function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
-  if (!record) return false;
+  if (!record || !session || !session.nama_terkait) return false;
   var targetId = String(record.record_id || record.__backendId || '');
   if (!targetId) return false;
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName(sheetName);
@@ -378,7 +379,7 @@ function secureHandleRequestV55(e, method) {
 
       case 'saveSheetData': {
         var sheetName = String(payload.sheetName || '');
-        if (!securityAllowedSheetsV55(action, sheetName, session.role)) return securityJsonV55(securityRoleErrorV55());
+        if (sheetName === 'AbsensiGuru' || !securityAllowedSheetsV55(action, sheetName, session.role)) return securityJsonV55(securityRoleErrorV55());
         var record = securityPrepareDataRecordV55(sheetName, payload.record, session);
         if (!record) return securityJsonV55(securityRoleErrorV55());
         result = saveSheetData(sheetName, record);
@@ -387,7 +388,7 @@ function secureHandleRequestV55(e, method) {
 
       case 'saveBatch': {
         var batchSheet = String(payload.sheetName || '');
-        if (!securityAllowedSheetsV55(action, batchSheet, session.role)) return securityJsonV55(securityRoleErrorV55());
+        if (batchSheet === 'AbsensiGuru' || !securityAllowedSheetsV55(action, batchSheet, session.role)) return securityJsonV55(securityRoleErrorV55());
         var inputRecords = Array.isArray(payload.records) ? payload.records : [];
         var preparedRecords = [];
         for (var b = 0; b < inputRecords.length; b++) {
@@ -401,7 +402,7 @@ function secureHandleRequestV55(e, method) {
 
       case 'updateSheetData': {
         var updateSheet = String(payload.sheetName || '');
-        if (!securityAllowedSheetsV55(action, updateSheet, session.role)) return securityJsonV55(securityRoleErrorV55());
+        if (updateSheet === 'AbsensiGuru' || !securityAllowedSheetsV55(action, updateSheet, session.role)) return securityJsonV55(securityRoleErrorV55());
         if (session.role === 'guru' && !securityTeacherOwnsExistingRecordV55(updateSheet, payload.record, session)) {
           return securityJsonV55(securityRoleErrorV55());
         }
