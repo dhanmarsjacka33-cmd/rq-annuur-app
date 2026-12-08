@@ -146,3 +146,17 @@ test('password plaintext dan hash HMAC sementara ditingkatkan setelah login suks
   assert.equal(context.securityVerifyPasswordV55('plain-123', 'plain-123').needsUpgrade, true);
   assert.equal(context.securityVerifyPasswordV55('', '').valid, false);
 });
+
+test('posisi utama Guru harus sesuai unit dan kelas tugas', () => {
+  assert.match(source, /function teacherAssignedToUnit\(unit, kelas\)/);
+  assert.match(source, /Posisi ' \+ role \+ ' ' \+ className \+ ' bukan kelas tugas akun Guru ini/);
+  assert.match(source, /Guru tidak ditugaskan pada unit Bimbel/);
+});
+
+test('catatan pengganti harus merujuk akun Guru yang valid dan bukan diri sendiri', () => {
+  assert.match(source, /function teacherExists\(name\)/);
+  assert.match(source, /Guru yang digantikan tidak ditemukan pada daftar akun Guru/);
+  assert.match(source, /Guru tidak dapat mencatat dirinya sendiri sebagai guru yang digantikan/);
+  assert.match(source, /validateReplacementTarget\('pengganti_untuk', replacementRole1\)/);
+  assert.match(source, /validateReplacementTarget\('pengganti_2_untuk', replacementRole2\)/);
+});
