@@ -58,6 +58,108 @@ function normalizeStudentName(value) {
   }).join(' ');
 }
 
+// ============================================================
+// IDENTITAS TETAP SANTRI & GURU — V56
+// Tahap awal: siapkan skema dan audit migrasi yang READ-ONLY.
+// Tidak membuat ID atau mengubah baris lama sampai migrasi disetujui.
+// ============================================================
+
+function identityNormalizeStudentKeyV56(name, unit, kelas) {
+  return [
+    securityNormalizeNameV55(name),
+    String(unit || '').trim().toLowerCase(),
+    String(kelas || '').trim().toLowerCase()
+  ].join('|');
+}
+
+// Gelar hanya diabaikan untuk alias Sifa Fauziah yang sudah dikonfirmasi
+// pengguna sebagai satu orang. Nama lain tetap mempertahankan gelarnya.
+function identityNormalizeTeacherKeyV56(name) {
+  var raw = String(name || '').trim();
+  var base = securityNormalizeNameV55(raw.replace(/[,\s]+(S\.?Pd\.?|S\.?Ag\.?|M\.?Pd\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?|M\.?Hum\.?)\s*$/i, ''));
+  if (base === 'sifa fauziah') return 'sifa fauziah';
+  return securityNormalizeNameV55(raw);
+}
+
+function identityReadRowsV56(ss, sheetName) {
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return String(h || '').trim(); });
+  return values.slice(1).map(function(row, index) {
+    var obj = { __row: index + 2 };
+    headers.forEach(function(h, i) { obj[h] = row[i]; });
+    return obj;
+  });
+}
+
+// Audit ini hanya membaca Spreadsheet. Jalankan dari Apps Script Editor
+// setelah backend V56 dipasang; tidak membuat sheet, ID, atau mengubah data.
+function previewIdentityMigrationV56() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var dataRows = identityReadRowsV56(ss, 'Data');
+  var attendanceRows = identityReadRowsV56(ss, 'AbsensiGuru');
+  var financeRows = identityReadRowsV56(ss, 'KeuanganSantri');
+  var photoRows = identityReadRowsV56(ss, 'FotoSantri');
+  var achievementRows = identityReadRowsV56(ss, 'Pencapaian');
+  var accountRows = identityReadRowsV56(ss, 'Akun');
+  var salaryRows = identityReadRowsV56(ss, 'RekapGaji');
+
+  var students = {};
+  function addStudent(row, source) {
+    var name = String(row.child_name || '').trim();
+    var unit = String(row.unit || '').trim();
+    var kelas = String(row.kelas || '').trim();
+    if (!name || !unit || !kelas) return;
+    var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, sources: {}, rows: 0 };
+    students[key].sources[source] = (students[key].sources[source] || 0) + 1;
+    students[key].rows++;
+  }
+  dataRows.forEach(function(r) {
+    if (!String(r.type || '').trim()) addStudent(r, 'Data master');
+    else if (r.child_name) addStudent(r, 'Data riwayat');
+  });
+  financeRows.forEach(function(r) { addStudent(r, 'KeuanganSantri'); });
+  photoRows.forEach(function(r) { addStudent(r, 'FotoSantri'); });
+  achievementRows.forEach(function(r) { addStudent(r, 'Pencapaian'); });
+
+  var teachers = {};
+  function addTeacher(value, source) {
+    var name = String(value || '').trim();
+    var key = identityNormalizeTeacherKeyV56(name);
+    if (!name || !key) return;
+    if (!teachers[key]) teachers[key] = { key: key, canonicalName: name, aliases: [], sources: {}, rows: 0 };
+    if (teachers[key].aliases.indexOf(name) === -1) teachers[key].aliases.push(name);
+    teachers[key].sources[source] = (teachers[key].sources[source] || 0) + 1;
+    teachers[key].rows++;
+  }
+  dataRows.forEach(function(r) { if (r.guru) addTeacher(r.guru, String(r.type || '').trim() ? 'Data riwayat' : 'Data master'); });
+  attendanceRows.forEach(function(r) { addTeacher(r.guru, 'AbsensiGuru'); });
+  accountRows.forEach(function(r) { addTeacher(r.Nama_Terkait, 'Akun'); });
+  salaryRows.forEach(function(r) { addTeacher(r.guru, 'RekapGaji'); });
+
+  var studentList = Object.keys(students).map(function(k) { return students[k]; });
+  var teacherList = Object.keys(teachers).map(function(k) { return teachers[k]; });
+  studentList.sort(function(a, b) { return a.name.localeCompare(b.name, 'id'); });
+  teacherList.sort(function(a, b) { return a.canonicalName.localeCompare(b.canonicalName, 'id'); });
+
+  return {
+    ok: true,
+    mode: 'READ_ONLY_PREVIEW',
+    message: 'Audit selesai. Tidak ada sheet, ID, atau baris data yang dibuat/diubah.',
+    counts: {
+      studentIdentities: studentList.length,
+      teacherIdentities: teacherList.length,
+      sifaFauziahAliasGroup: teacherList.filter(function(t) { return t.key === 'sifa fauziah'; }).length,
+      dataRows: dataRows.length,
+      attendanceRows: attendanceRows.length
+    },
+    students: studentList,
+    teachers: teacherList
+  };
+}
+
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   let akun = ss.getSheetByName('Akun');
@@ -66,16 +168,18 @@ function checkAndInitSheets() {
     // Tidak membuat akun contoh/default. Akun harus diisi administrator.
     akun.appendRow(['Username','Password','Role','Nama_Terkait','Nomor_WA']);
   }
-  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id']);
-  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by']);
+  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id']);
+  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by','student_id']);
   initSheet(ss, 'BukuKas', ['record_id','date','jenis','kategori','nominal','keterangan','input_by']);
-  initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji']);
+  initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji','guru_id']);
   initSheet(ss, 'MasterKategori', ['record_id','jenis','kategori','aktif']);
-  initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at']);
-  initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan']);
+  initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at','student_id']);
+  initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan','student_id']);
   initSheet(ss, 'LogAktivitas', ['record_id','timestamp','user','aksi','sheet','detail']);
-  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
+  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','guru_id','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
   initSheet(ss, 'AuditKeuangan', ['record_id','timestamp','user','aksi','sheet','record_id_target','data_lama','data_baru']);
+  initSheet(ss, 'MasterSantri', ['student_id','nama','unit','kelas','status','created_at','updated_at']);
+  initSheet(ss, 'MasterGuru', ['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at']);
 
   const mk = ss.getSheetByName('MasterKategori');
   if (mk && mk.getLastRow() <= 1) {
