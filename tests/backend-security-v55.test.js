@@ -61,3 +61,17 @@ test('Guru tidak dapat melewati validasi duplikat dengan force_override', () => 
   assert.match(source, /delete absenPayload\.record\.force_override/);
   assert.match(source, /delete updateAbsenPayload\.record\.force_override/);
 });
+
+test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser', () => {
+  assert.match(source, /function securityTeacherSanitizeAttendanceRatesV55/);
+  assert.match(source, /'Wali PAUDQU': 30000/);
+  assert.match(source, /'Pendamping PAUDQU': 20000/);
+  assert.match(source, /'Bimbel': 10000/);
+  assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record\)/);
+  assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record\)/);
+  assert.match(source, /Jumlah murid Bimbel harus 1 sampai 50/);
+});
+
+test('Wali tidak memiliki endpoint tulis log aktivitas', () => {
+  assert.match(source, /case 'logAktivitas':[\s\S]*?securityRequireRoleV55\(session, \['admin', 'bendahara', 'guru'\]\)/);
+});
