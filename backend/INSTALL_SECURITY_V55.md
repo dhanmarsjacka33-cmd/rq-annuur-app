@@ -30,6 +30,8 @@ function doPost(e) {
 - Wali hanya menerima data santri yang namanya tercantum pada kolom `Nama_Terkait`, termasuk data keuangan, foto, dan pencapaian milik anak yang terhubung.
 - Guru tidak dapat mengakses endpoint keuangan; daftar riwayat, foto, dan pencapaian juga dibatasi ke kelas yang ditugaskan. Penulisan setoran/poin/absensi murid diperiksa terhadap master santri dan kelas Guru di sheet `Data`.
 - Guru tidak dapat memaksa melewati validasi duplikat absen dengan mengirim `force_override`; override hanya tersedia bagi peran admin/bendahara.
+- Tarif absensi Guru dihitung ulang di backend: Wali PAUDQU Rp30.000; Pendamping PAUDQU, TKQ, TPQ, RTQ Rp20.000; Bimbel Rp10.000 per murid (maksimal 50 murid per posisi). Maksimal dua posisi utama per sesi.
+- Posisi utama harus cocok dengan unit/kelas yang ditugaskan di master Data. Catatan pengganti wajib menunjuk akun Guru lain yang benar-benar ada di sheet `Akun`; Guru tidak dapat mencatat dirinya sendiri sebagai orang yang digantikan. Perbarui aturan backend dan frontend bersama-sama apabila tarif atau penugasan berubah.
 - Hanya admin/bendahara yang dapat mengakses data keuangan, audit keuangan, upload foto, dan rekap gaji.
 - Jika sheet `Akun` belum ada, file ini hanya membuat header kosong. Tidak ada username/password bawaan yang dibuat otomatis. Admin harus mengisi akun secara manual.
 
