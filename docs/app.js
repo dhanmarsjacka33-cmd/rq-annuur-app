@@ -3786,6 +3786,253 @@ function renderFinancialIntegrityReport() {
 
 document.getElementById('btn-check-integrity').addEventListener('click', renderFinancialIntegrityReport);
 
+/* ==========================================================
+   PROFIL SANTRI TERPADU — integrasi produksi
+   Identitas ambigu tidak digabung berdasarkan nama saja.
+   ========================================================== */
+
+let studentProfilesCache = [];
+let activeStudentProfileKey = '';
+
+function renderStudentProfileOptions() {
+  const select = document.getElementById('profile-select');
+  const search = document.getElementById('profile-search');
+  if (!select || !window.StudentProfileTools) return;
+
+  const query = (search ? search.value : '').trim().toLowerCase();
+  const visible = studentProfilesCache.filter(function(profile) {
+    return !query || profile.label.toLowerCase().indexOf(query) > -1;
+  });
+  const currentKey = activeStudentProfileKey;
+
+  select.innerHTML = '<option value="">Pilih santri...</option>' +
+    visible.map(function(profile) {
+      return '<option value="' + escapeHtml(profile.key) + '">' +
+        escapeHtml(profile.label) + '</option>';
+    }).join('');
+
+  if (visible.some(function(profile) { return profile.key === currentKey; })) {
+    select.value = currentKey;
+  } else if (visible.length === 1) {
+    select.value = visible[0].key;
+    activeStudentProfileKey = visible[0].key;
+  } else {
+    select.value = '';
+    activeStudentProfileKey = '';
+  }
+  renderStudentProfileDetail();
+}
+
+function loadStudentProfileData() {
+  const role = String(activeUser.role || '').toLowerCase();
+  const status = document.getElementById('profile-body');
+  if (!status || !window.StudentProfileTools) {
+    window.showToast('Modul Profil Santri belum termuat.', 'error');
+    return;
+  }
+
+  if (role !== 'wali' && role !== 'admin' && role !== 'bendahara') {
+    status.innerHTML = '<p class="text-xs text-center py-5" style="color:var(--text-muted)">Profil tidak tersedia untuk peran ini.</p>';
+    return;
+  }
+
+  const linkedNames = role === 'wali'
+    ? String(activeUser.nama_terkait || '').split(',').map(function(name) {
+        return window.StudentProfileTools.normalizeName(name);
+      }).filter(Boolean)
+    : null;
+
+  function buildProfilesFromCurrentState() {
+    studentProfilesCache = window.StudentProfileTools.buildProfiles(records, linkedNames);
+    activeStudentProfileKey = '';
+    renderStudentProfileOptions();
+
+    if (studentProfilesCache.length === 0) {
+      status.innerHTML = '<p class="text-xs text-center py-5" style="color:var(--text-muted)">' +
+        (role === 'wali'
+          ? 'Belum ada santri yang tertaut pada akun Wali ini.'
+          : 'Belum ada data master santri yang bisa ditampilkan.') +
+        '</p>';
+    }
+  }
+
+  // Akun Wali tidak meminta ulang seluruh data. Daftar profil dibatasi ke
+  // Nama_Terkait, sementara data yang belum dapat dipastikan tidak digabung.
+  if (role === 'wali') {
+    buildProfilesFromCurrentState();
+    return;
+  }
+
+  status.innerHTML = '<p class="text-xs text-center py-5">Memuat seluruh riwayat santri...</p>';
+  window.gas.getAllAppState({ fetchAll: true, role: role, names: [], guru: '' })
+    .then(function(payload) {
+      handler.onDataChanged(payload || {});
+      buildProfilesFromCurrentState();
+    })
+    .catch(function(err) {
+      console.error('Profil Santri:', err);
+      status.innerHTML = '<p class="text-xs text-center text-red-500 py-5">Gagal memuat profil santri. Periksa koneksi lalu muat ulang.</p>';
+    });
+}
+
+function renderStudentProfileDetail() {
+  const body = document.getElementById('profile-body');
+  const select = document.getElementById('profile-select');
+  if (!body || !select || !window.StudentProfileTools) return;
+
+  const key = select.value || activeStudentProfileKey;
+  const profile = studentProfilesCache.find(function(item) { return item.key === key; });
+  if (!profile) {
+    body.innerHTML = '<p class="text-xs text-center py-5" style="color:var(--text-muted)">Pilih santri untuk melihat profilnya.</p>';
+    return;
+  }
+  activeStudentProfileKey = profile.key;
+
+  const academic = window.StudentProfileTools.selectRows(profile, records, false);
+  const finance = window.StudentProfileTools.selectRows(profile, recordsKeu, false);
+  const photos = window.StudentProfileTools.selectRows(profile, recordsFoto, true)
+    .sort(function(a, b) { return new Date(b.uploaded_at || 0) - new Date(a.uploaded_at || 0); });
+  const achievements = window.StudentProfileTools.selectRows(profile, recordsPencapaian, true)
+    .sort(function(a, b) { return new Date(b.tanggal || 0) - new Date(a.tanggal || 0); });
+
+  const setoranTypes = [
+    'Setoran Jilid', 'Setoran Jilid & Tilawah', 'Setoran Hafalan',
+    'Setoran Buku', 'Setoran Doa', 'Setoran Hadits'
+  ];
+  const submissions = academic.filter(function(row) {
+    return setoranTypes.indexOf(String(row.type || '')) > -1;
+  });
+  const points = academic.filter(function(row) { return row.type === 'Poin'; })
+    .reduce(function(total, row) { return total + (Number(row.points) || 0); }, 0);
+  const attendance = academic.filter(function(row) {
+    return row.type === 'Absensi' && String(row.attendance_type || '') === 'murid';
+  });
+  const attendanceCounts = { Hadir: 0, Izin: 0, Sakit: 0, Alpha: 0 };
+  attendance.forEach(function(row) {
+    const state = String(row.attendance_status || '');
+    if (Object.prototype.hasOwnProperty.call(attendanceCounts, state)) attendanceCounts[state]++;
+  });
+
+  let savings = 0;
+  finance.forEach(function(row) {
+    const category = String(row.kategori || '').trim();
+    const amount = Number(row.nominal) || 0;
+    if (category === 'Tabungan Masuk') savings += amount;
+    if (category === 'Tarik Tabungan') savings -= amount;
+  });
+
+  const canShowLegacyFinance = !profile.legacyLinkAmbiguous && !profile.identityNeedsReview;
+  const debt = profile.unit && canShowLegacyFinance
+    ? window.getTunggakan(profile.name, profile.unit)
+    : { total: 0, missing: [] };
+
+  const recentAcademic = academic.filter(function(row) { return !!row.type; })
+    .sort(function(a, b) { return new Date(b.date || 0) - new Date(a.date || 0); })
+    .slice(0, 6);
+  const recentFinance = finance.slice()
+    .sort(function(a, b) { return new Date(b.date || 0) - new Date(a.date || 0); })
+    .slice(0, 5);
+
+  const warning = profile.legacyLinkAmbiguous || profile.identityNeedsReview
+    ? '<div class="rounded-xl border p-3 text-xs" style="background:#fff7e6;border-color:#f3c969;color:#7a4a00">' +
+      '<b>Perlu verifikasi identitas.</b><p class="mt-1">Nama ini memiliki lebih dari satu kemungkinan kecocokan atau master yang belum lengkap. Riwayat lama, foto, dan tagihan yang tidak dapat dipastikan tidak digabung otomatis.</p></div>'
+    : '';
+
+  const imageUrl = photos.length && /^https:\/\/drive\.google\.com\//.test(String(photos[0].url || ''))
+    ? String(photos[0].url)
+    : '';
+  const avatar = imageUrl
+    ? '<img src="' + escapeHtml(imageUrl) + '" alt="Foto santri" class="w-16 h-16 rounded-2xl object-cover">'
+    : '<div class="avatar" style="width:64px;height:64px;font-size:24px">' +
+      escapeHtml((profile.name || '?').charAt(0).toUpperCase()) + '</div>';
+
+  const academicHtml = recentAcademic.length
+    ? recentAcademic.map(function(row) {
+        let detail = '';
+        if (row.type === 'Poin') {
+          detail = String(row.points || 0) + ' poin · ' + String(row.points_note || '');
+        } else if (row.type === 'Absensi') {
+          detail = String(row.attendance_status || '-') + ' · ' + String(row.attendance_type || '');
+        } else {
+          detail = [row.subject, row.jilid_number ? 'Jilid ' + row.jilid_number : '',
+            row.page_from ? 'Hal. ' + row.page_from : ''].filter(Boolean).join(' · ');
+        }
+        return '<div class="flex items-start justify-between gap-3 border-b py-2" style="border-color:var(--border)">' +
+          '<div class="min-w-0"><p class="text-xs font-bold">' + escapeHtml(row.type) + '</p>' +
+          '<p class="text-[10px]" style="color:var(--text-muted)">' + escapeHtml(detail || '-') + '</p></div>' +
+          '<span class="text-[10px] whitespace-nowrap" style="color:var(--text-muted)">' +
+          escapeHtml(row.date ? formatDate(row.date) : '-') + '</span></div>';
+      }).join('')
+    : '<p class="text-xs py-3" style="color:var(--text-muted)">Belum ada riwayat akademik yang dapat dipastikan.</p>';
+
+  const financeHtml = recentFinance.length
+    ? recentFinance.map(function(row) {
+        return '<div class="flex items-start justify-between gap-3 border-b py-2" style="border-color:var(--border)">' +
+          '<div class="min-w-0"><p class="text-xs font-bold">' + escapeHtml(row.kategori || '-') + '</p>' +
+          '<p class="text-[10px]" style="color:var(--text-muted)">' + escapeHtml(row.keterangan || row.iuran_range || '-') + '</p></div>' +
+          '<div class="text-right whitespace-nowrap"><p class="text-xs font-extrabold">Rp ' +
+          (Number(row.nominal) || 0).toLocaleString('id-ID') + '</p><p class="text-[10px]" style="color:var(--text-muted)">' +
+          escapeHtml(row.date ? formatDate(row.date) : '-') + '</p></div></div>';
+      }).join('')
+    : '<p class="text-xs py-3" style="color:var(--text-muted)">Tidak ada riwayat keuangan yang dapat dipastikan.</p>';
+
+  const achievementHtml = achievements.slice(0, 3).map(function(item) {
+    const url = /^https:\/\/drive\.google\.com\//.test(String(item.url || ''))
+      ? String(item.url)
+      : '';
+    return '<div class="rounded-xl border p-2" style="border-color:var(--border)">' +
+      (url ? '<img src="' + escapeHtml(url) + '" alt="Pencapaian santri" class="w-full aspect-video object-cover rounded-lg mb-2">' : '') +
+      '<p class="text-[10px] font-bold">' + escapeHtml(item.keterangan || item.detail || item.jenis || 'Pencapaian') + '</p>' +
+      '<p class="text-[9px]" style="color:var(--text-muted)">' +
+      escapeHtml(item.tanggal ? formatDate(item.tanggal) : '') + '</p></div>';
+  }).join('');
+
+  const identityLabel = profile.student_id
+    ? 'ID Santri: ' + profile.student_id
+    : 'ID permanen belum diterapkan';
+  const debtLine = canShowLegacyFinance
+    ? '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Perkiraan tagihan tersisa: Rp ' +
+      (Number(debt.total) || 0).toLocaleString('id-ID') +
+      (debt.missing && debt.missing.length ? ' · ' + escapeHtml(debt.missing.join(', ')) : '') + '</p>'
+    : '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Tagihan belum ditampilkan karena identitas histori lama perlu diverifikasi.</p>';
+
+  body.innerHTML = warning +
+    '<div class="rounded-2xl border p-4 flex items-center gap-3" style="background:var(--card);border-color:var(--border)">' +
+      avatar + '<div class="min-w-0"><h2 class="font-extrabold text-base">' + escapeHtml(profile.name) + '</h2>' +
+      '<p class="text-xs" style="color:var(--text-muted)">' +
+      escapeHtml([profile.unit, profile.kelas].filter(Boolean).join(' · ') || 'Lembaga/kelas belum diketahui') +
+      '</p><p class="text-[10px] mt-1" style="color:var(--text-muted)">' + escapeHtml(identityLabel) + '</p></div></div>' +
+    '<div class="grid grid-cols-2 gap-2">' +
+      '<div class="rounded-xl border p-3" style="background:var(--card);border-color:var(--border)"><p class="text-[10px]" style="color:var(--text-muted)">📖 Total setoran</p><p class="text-2xl font-extrabold">' + submissions.length + '</p></div>' +
+      '<div class="rounded-xl border p-3" style="background:var(--card);border-color:var(--border)"><p class="text-[10px]" style="color:var(--text-muted)">⭐ Total poin</p><p class="text-2xl font-extrabold">' + points.toLocaleString('id-ID') + '</p></div>' +
+      '<div class="rounded-xl border p-3" style="background:var(--card);border-color:var(--border)"><p class="text-[10px]" style="color:var(--text-muted)">✅ Kehadiran</p><p class="text-sm font-extrabold">' + attendanceCounts.Hadir + ' hadir · ' +
+      (attendanceCounts.Izin + attendanceCounts.Sakit + attendanceCounts.Alpha) + ' lainnya</p></div>' +
+      '<div class="rounded-xl border p-3" style="background:var(--card);border-color:var(--border)"><p class="text-[10px]" style="color:var(--text-muted)">💰 Tabungan</p><p class="text-sm font-extrabold">Rp ' +
+      savings.toLocaleString('id-ID') + '</p></div></div>' +
+    '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">📚 Riwayat Akademik & Kehadiran</h3>' +
+      academicHtml + '</div>' +
+    '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">💳 Riwayat Keuangan</h3>' +
+      debtLine + financeHtml + '</div>' +
+    (achievementHtml
+      ? '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">🏅 Pencapaian</h3><div class="grid grid-cols-2 gap-2">' +
+        achievementHtml + '</div></div>'
+      : '');
+}
+
+window.openStudentProfile = function() {
+  window.closeMenuSheet();
+  window.showScreen('student-profile-screen');
+  loadStudentProfileData();
+};
+
+document.getElementById('open-profile').addEventListener('click', window.openStudentProfile);
+document.getElementById('profile-refresh').addEventListener('click', loadStudentProfileData);
+document.getElementById('profile-search').addEventListener('input', renderStudentProfileOptions);
+document.getElementById('profile-select').addEventListener('change', function() {
+  activeStudentProfileKey = this.value;
+  renderStudentProfileDetail();
+});
+
 async function loadAuditKeuangan() {
   const list = document.getElementById('audit-list');
   list.innerHTML = '<div class="text-center py-4"><div class="spinner mx-auto" style="border-top-color:#0d5563"></div></div>';
