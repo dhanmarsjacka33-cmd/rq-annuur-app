@@ -1746,7 +1746,7 @@ function attendanceTeacherKey(value) {
 
   // Alias eksplisit: pengguna memastikan semua variasi gelar atas nama
   // Sifa Fauziah merujuk pada satu orang yang sama.
-  const sifaBase = normalized.replace(/(?:\\s+(?:(?:s|m)\\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
+  const sifaBase = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
   if (sifaBase === 'sifa fauziah') return 'sifa fauziah';
 
   // Nama guru lain tetap mempertahankan gelar agar tidak salah digabung.
