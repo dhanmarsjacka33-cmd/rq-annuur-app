@@ -95,3 +95,17 @@ test('dashboard memiliki viewport scroll mandiri untuk layar sentuh', () => {
   assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*touch-action:pan-y;/s);
   assert.match(htmlSource, /#dashboard-screen\\.screen\\.active\\s*\\{[^}]*safe-area-inset-bottom/s);
 });
+
+
+test('semua halaman aktif termasuk absensi murid memiliki area scroll sentuh', () => {
+  const rule = htmlSource.match(/\\.screen\\.active\\s*\\{([^}]+)\\}/);
+  assert.ok(rule, 'aturan .screen.active harus tersedia');
+  assert.match(rule[1], /height:calc\\(100vh - 36px\\)/);
+  assert.match(rule[1], /height:calc\\(100dvh - 36px\\)/);
+  assert.match(rule[1], /min-height:0/);
+  assert.match(rule[1], /overflow-y:auto/);
+  assert.match(rule[1], /-webkit-overflow-scrolling:touch/);
+  assert.match(rule[1], /touch-action:pan-y/);
+  assert.match(htmlSource, /<section id="absen-screen" class="screen overflow-y-auto">/);
+  assert.match(htmlSource, /id="absen-murid-list"/);
+});
