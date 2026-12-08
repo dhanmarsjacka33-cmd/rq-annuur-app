@@ -16,9 +16,9 @@ function section(source, start, end) {
 
 test('tanggal Date Google Sheets dinormalisasi memakai zona waktu spreadsheet', () => {
   assert.match(backend, /function normalizeAbsensiDateV55/);
-  assert.match(backend, /Utilities\.formatDate\(value, timeZone \|\| 'Asia\/Jakarta', 'yyyy-MM-dd'\)/);
-  assert.match(backend, /raw\.match\(\/\^\(\\d\{4\}-\\d\{2\}-\\d\{2\}\)\/\)/);
-  assert.match(backend, /raw\.match\(\/\^\(\\d\{1,2\}\)\[\\\/\.-\]\(\\d\{1,2\}\)\[\\\/\.-\]\(\\d\{4\}\)\$\/\)/);
+  assert.match(backend, /Utilities\\.formatDate\\(value, timeZone \\|\\| 'Asia\\/Jakarta', 'yyyy-MM-dd'\\)/);
+  assert.ok(backend.includes(String.raw`raw.match(/^(\\d{4}-\\d{2}-\\d{2})/)`));
+  assert.ok(backend.includes(String.raw`raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})$/)`));
 });
 
 test('rekap gaji memakai normalisasi tanggal dan nama guru yang konsisten', () => {
