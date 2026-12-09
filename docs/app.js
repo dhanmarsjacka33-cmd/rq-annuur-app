@@ -2510,7 +2510,7 @@ async function hitungRekapGaji() {
   const displayName = option ? option.textContent : t;
   const sDate = document.getElementById('salary-start').value;
   const eDate = document.getElementById('salary-end').value;
-  if (!t || !sDate || !eDate) return alert('Pilih guru & rentang tanggal!');
+  if (!select || !select.value || !t || !sDate || !eDate) return alert('Pilih guru & rentang tanggal!');
   window.showLoading('Menghitung...', 40);
   try {
     const res = await window.gas.getRekapGaji({ guru: t, guru_id: guruId, startDate: sDate, endDate: eDate });
