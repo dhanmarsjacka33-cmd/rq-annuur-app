@@ -70,16 +70,17 @@ function identityNormalizeStudentKeyV56(name, unit, kelas) {
   return securityNormalizeNameV55(name);
 }
 
-// Gelar hanya diabaikan untuk alias Sifa Fauziah yang sudah dikonfirmasi
-// pengguna sebagai satu orang. Nama lain tetap mempertahankan gelarnya.
+// Gelar/honorifik diabaikan hanya untuk Sifa Fauziah yang sudah dikonfirmasi pengguna.
+// Variasi nama data produksi: "Ustadzah Sifa Fauziah Dwi Dara, S.Kim"
+// dan "Ustadzah Sifa Fauziah Dwi Dara, S.Si". Gelar guru lain tetap dipertahankan.
 function identityNormalizeTeacherKeyV56(name) {
-  var raw = String(name || '').trim();
-  var baseRaw = raw;
-  var degreeSuffix = /[,\s]+(S\.?Pd\.?I?\.?|M\.?Pd\.?I?\.?|S\.?Ag\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?I?\.?|M\.?Th\.?I?\.?|M\.?Hum\.?|S\.?H\.?|M\.?H\.?|S\.?Psi\.?|M\.?Psi\.?|S\.?T\.?|M\.?T\.?)\s*$/i;
-  while (degreeSuffix.test(baseRaw)) baseRaw = baseRaw.replace(degreeSuffix, '');
-  var base = securityNormalizeNameV55(baseRaw);
-  if (base === 'sifa fauziah') return 'sifa fauziah';
-  return securityNormalizeNameV55(raw);
+  var normalized = securityNormalizeNameV55(name);
+  var base = normalized
+    .replace(/^(?:ustadzah|ustadz)\s+/, '')
+    .replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kim|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '')
+    .trim();
+  if (base === 'sifa fauziah' || base === 'sifa fauziah dwi dara') return 'sifa fauziah';
+  return normalized;
 }
 
 function identityReadRowsV56(ss, sheetName) {
@@ -186,17 +187,23 @@ function previewIdentityMigrationV56() {
     var kelas = String(row.kelas || '').trim();
     if (!name || !unit || !kelas) return;
     var key = identityNormalizeStudentKeyV56(name, unit, kelas);
-    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, masterRows: 0, masterRowKeys: [], active: false, ambiguous: false };
+    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, masterRows: 0, masterRowKeys: [], active: false, ambiguous: false, ambiguityReasons: [] };
     var contextKey = unit.toLowerCase() + '|' + kelas.toLowerCase();
     if (students[key].contexts.indexOf(contextKey) === -1) students[key].contexts.push(contextKey);
-    if (students[key].contexts.length > 1) students[key].ambiguous = true;
+    if (students[key].contexts.length > 1) {
+      students[key].ambiguous = true;
+      if (students[key].ambiguityReasons.indexOf('MULTIPLE_UNIT_CLASS_CONTEXTS') === -1) students[key].ambiguityReasons.push('MULTIPLE_UNIT_CLASS_CONTEXTS');
+    }
     students[key].sources[source] = (students[key].sources[source] || 0) + 1;
     if (source === 'Data master') {
       students[key].active = true;
       students[key].masterRows++;
       var masterRowKey = String(row.record_id || row.__row || '');
       if (masterRowKey && students[key].masterRowKeys.indexOf(masterRowKey) === -1) students[key].masterRowKeys.push(masterRowKey);
-      if (students[key].masterRowKeys.length > 1) students[key].ambiguous = true;
+      if (students[key].masterRowKeys.length > 1) {
+        students[key].ambiguous = true;
+        if (students[key].ambiguityReasons.indexOf('MULTIPLE_MASTER_ROWS') === -1) students[key].ambiguityReasons.push('MULTIPLE_MASTER_ROWS');
+      }
     }
     students[key].rows++;
   }
@@ -243,6 +250,44 @@ function previewIdentityMigrationV56() {
     students: studentList,
     teachers: teacherList
   };
+}
+
+// Audit detail read-only untuk melihat baris master yang berulang dalam satu konteks.
+// Tidak membuat sheet/ID dan tidak menulis atau menghapus data.
+function auditDetailBarisMasterSantriV56() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var preview = previewIdentityMigrationV56();
+  var dataRows = identityReadRowsV56(ss, 'Data');
+  var candidates = preview.students.filter(function(item) {
+    return item.contexts.length === 1 &&
+      item.ambiguityReasons &&
+      item.ambiguityReasons.indexOf('MULTIPLE_MASTER_ROWS') !== -1;
+  }).slice(0, 5);
+
+  var result = candidates.map(function(item) {
+    var rows = dataRows.filter(function(row) {
+      return !String(row.type || '').trim() &&
+        identityNormalizeStudentKeyV56(row.child_name, row.unit, row.kelas) === item.key;
+    }).map(function(row) {
+      return {
+        baris: row.__row,
+        record_id: String(row.record_id || ''),
+        nama: String(row.child_name || ''),
+        unit: String(row.unit || ''),
+        kelas: String(row.kelas || ''),
+        guru: String(row.guru || '')
+      };
+    });
+    return {
+      nama: item.name,
+      konteks: item.contexts,
+      jumlahBarisMaster: item.masterRows,
+      alasanPerluPemeriksaan: item.ambiguityReasons,
+      rincianBaris: rows
+    };
+  });
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
 }
 
 // Jalankan HANYA setelah hasil preview diperiksa dan disetujui.
@@ -738,9 +783,7 @@ function normalizeAbsensiDateV55(value, timeZone) {
 // Alias nama hanya untuk guru yang telah dikonfirmasi pengguna sebagai orang yang sama.
 // Nama lain tetap dibandingkan lengkap (termasuk gelar) sampai memiliki guru_id.
 function normalizeTeacherIdentityV55(value) {
-  var normalized = securityNormalizeNameV55(value);
-  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
-  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+  return identityNormalizeTeacherKeyV56(value);
 }
 
 function getKalenderGuru(payload) {
