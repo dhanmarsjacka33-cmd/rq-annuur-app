@@ -840,6 +840,14 @@ const handler = {
     recordsAbsensiGuru = payload.absensiGuru || [];
     if (payload.kontakWali) appKontakWali = payload.kontakWali;
     dataReady = true;
+    const absenScreen = document.getElementById('absen-screen');
+    if (absenScreen && absenScreen.classList.contains('active')) {
+      try {
+        updateAbsenLists();
+      } catch (err) {
+        console.warn('Gagal memperbarui daftar absensi:', err);
+      }
+    }
     updateHistory(records);
     updateCustomRules();
     updateBendaharaTeacherDropdown();
@@ -1602,9 +1610,15 @@ document.getElementById('points-form').addEventListener('submit', async function
 function updateAbsenLists() {
   const u = document.getElementById('absen-unit').value;
   const k = document.getElementById('absen-kelas').value;
-  const m = Array.from(new Set(records.filter(function(r) { 
-    const isMaster = (!r.type || r.type.trim() === '');
-    return isMaster && r.unit === u && r.kelas === k && r.child_name; 
+  const m = Array.from(new Set(records.filter(function(r) {
+    if (!r) return false;
+    const isMaster = (!r.type || String(r.type).trim() === '') &&
+      (!r.attendance_type || String(r.attendance_type).trim() === '') &&
+      (!r.attendance_status || String(r.attendance_status).trim() === '');
+    return isMaster &&
+      String(r.unit || '').trim() === String(u || '').trim() &&
+      String(r.kelas || '').trim() === String(k || '').trim() &&
+      r.child_name;
   }).map(function(r) { return r.child_name; }))).sort();
   const opts = '<option value="Hadir">Hadir</option><option value="Izin">Izin</option><option value="Sakit">Sakit</option><option value="Alpha">Alpha</option>';
   document.getElementById('absen-murid-list').innerHTML = m.length ? m.map(function(n) {
