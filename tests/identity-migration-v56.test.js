@@ -162,3 +162,16 @@ test('preview identitas tidak menganggap absensi bertipe kosong sebagai baris ma
   assert.match(preview, /Data absensi/);
   assert.match(preview, /if \(isStudentMaster\) addStudent\(r, 'Data master'\)/);
 });
+
+
+test('audit visibilitas absensi Bendahara read-only meniru filter backend dan frontend', () => {
+  const audit = section(backend, 'function auditKesiapanAbsensiBendaharaV56(', 'function applyIdentityMigrationV56(confirmation)');
+  assert.match(audit, /READ_ONLY_ATTENDANCE_VISIBILITY_AUDIT/);
+  assert.match(audit, /securityNormalizeNameV55/);
+  assert.match(audit, /isFrontendMasterCandidate/);
+  assert.match(audit, /isStrictMaster/);
+  assert.match(audit, /backendWouldInclude/);
+  assert.match(audit, /namaAkanMunculDiDaftarAbsenDenganFilterFrontendSaatIni/);
+  assert.match(audit, /roleSimulasi: 'bendahara'/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
+});
