@@ -23,13 +23,16 @@
     return words.join(' ');
   }
 
-  function buildProfiles(dataRows, linkedNames) {
+  function buildProfiles(dataRows, linkedNames, studentContexts) {
     const rows = Array.isArray(dataRows) ? dataRows : [];
     const allowed = Array.isArray(linkedNames)
       ? new Set(linkedNames.map(normalizeName).filter(Boolean))
       : null;
     const profilesByKey = new Map();
     const keysByName = new Map();
+    const canonicalContexts = studentContexts && typeof studentContexts === 'object'
+      ? studentContexts
+      : {};
 
     rows.forEach(function (row) {
       const name = text(row && row.child_name);
@@ -39,8 +42,6 @@
       if (!normalized || (allowed && !allowed.has(normalized))) return;
 
       const studentId = text(row.student_id);
-      const unit = text(row.unit);
-      const kelas = text(row.kelas);
       const key = studentId
         ? 'ID:' + studentId
         : 'LEGACY:' + normalized + '|' + unit + '|' + kelas;
@@ -54,6 +55,8 @@
           unit: unit,
           kelas: kelas,
           classes: [],
+          contexts: [],
+          multiContext: false,
           masterRows: 0,
           identityNeedsReview: false
         });
@@ -62,9 +65,11 @@
       profile.masterRows++;
       if (!profile.unit && unit) profile.unit = unit;
       if (!profile.kelas && kelas) profile.kelas = kelas;
-      if (unit || kelas) {
-        const classLabel = [unit, kelas].filter(Boolean).join(' · ');
-        if (classLabel && profile.classes.indexOf(classLabel) === -1) profile.classes.push(classLabel);
+      if (unit && kelas) {
+        const context = unit.toLowerCase() + '|' + kelas.toLowerCase();
+        if (profile.contexts.indexOf(context) === -1) profile.contexts.push(context);
+        const classLabel = [unit, kelas].join(' · ');
+        if (profile.classes.indexOf(classLabel) === -1) profile.classes.push(classLabel);
       }
       if (!keysByName.has(normalized)) keysByName.set(normalized, new Set());
       keysByName.get(normalized).add(key);
@@ -89,6 +94,8 @@
           unit: '',
           kelas: '',
           classes: [],
+          contexts: [],
+          multiContext: false,
           masterRows: 0,
           identityNeedsReview: true,
           missingMaster: true
@@ -100,6 +107,28 @@
 
     const profiles = Array.from(profilesByKey.values());
     profiles.forEach(function (profile) {
+      // contexts_json pada MasterSantri adalah sumber cakupan resmi identitas.
+      // Ini penting ketika satu konteks belum memiliki baris master di Data.
+      const savedContexts = profile.student_id && Array.isArray(canonicalContexts[profile.student_id])
+        ? canonicalContexts[profile.student_id]
+        : [];
+      savedContexts.forEach(function (value) {
+        const context = text(value).toLowerCase();
+        if (!context || context.indexOf('|') < 1) return;
+        if (profile.contexts.indexOf(context) === -1) profile.contexts.push(context);
+        const parts = context.split('|');
+        const unit = parts[0];
+        const kelas = parts.slice(1).join('|');
+        const unitLabels = { tpq: 'TPQ', tkq: 'TKQ', rtq: 'RTQ', bimbel: 'Bimbel' };
+        const unitLabel = unitLabels[unit] || (unit.charAt(0).toUpperCase() + unit.slice(1));
+        const classLabel = kelas.length <= 2
+          ? kelas.toUpperCase()
+          : kelas.charAt(0).toUpperCase() + kelas.slice(1);
+        const label = unitLabel + ' · ' + classLabel;
+        if (profile.classes.indexOf(label) === -1) profile.classes.push(label);
+      });
+      profile.multiContext = profile.contexts.length > 1;
+
       const sameNameKeys = keysByName.get(profile.normalizedName);
       profile.legacyLinkAmbiguous = !!(sameNameKeys && sameNameKeys.size > 1) ||
         !profile.student_id && profile.masterRows !== 1;
@@ -124,6 +153,9 @@
     const rowId = text(row.student_id);
     if (profileId && rowId) return profileId === rowId;
     if (rowId && !profileId) return false;
+    // Identitas lintas konteks wajib memakai ID yang sama pada setiap catatan.
+    // Jangan menarik transaksi/foto lama hanya karena nama dan salah satu konteks cocok.
+    if (profileId && profile.multiContext) return false;
     if (profile.legacyLinkAmbiguous || profile.identityNeedsReview) return false;
     if (normalizeName(row.child_name) !== profile.normalizedName) return false;
 
