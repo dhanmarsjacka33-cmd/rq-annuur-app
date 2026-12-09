@@ -37,6 +37,8 @@ test('identitas Sifa Fauziah dengan gelar berbeda dipetakan ke satu kunci', () =
   assert.equal(identity('Sifa Fauziah, S.Ag.'), 'sifa fauziah');
   assert.equal(identity('Sifa Fauziah M.Pd'), 'sifa fauziah');
   assert.equal(identity('Sifa Fauziah, S.Pd., M.Pd.'), 'sifa fauziah');
+  assert.equal(identity('Ustadzah Sifa Fauziah Dwi Dara, S.kim'), 'sifa fauziah');
+  assert.equal(identity('Ustadzah Sifa Fauziah Dwi Dara, S.si'), 'sifa fauziah');
 });
 
 test('gelar guru lain tidak otomatis dihapus atau digabung', () => {
@@ -92,11 +94,19 @@ test('pemetaan ID menolak kunci yang memiliki konflik', () => {
   assert.equal(result.guru_id, 'GRU_123');
 });
 
-test('preview migrasi hanya membaca dan tidak menulis data', () => {
-  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function applyIdentityMigrationV56(confirmation)');
+test('preview migrasi membedakan alasan benturan konteks dan baris master berulang', () => {
+  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function auditDetailBarisMasterSantriV56()');
+  assert.match(preview, /MULTIPLE_UNIT_CLASS_CONTEXTS/);
+  assert.match(preview, /MULTIPLE_MASTER_ROWS/);
   assert.match(preview, /mode: 'READ_ONLY_PREVIEW'/);
-  assert.match(preview, /identityReadRowsV56/);
   assert.doesNotMatch(preview, /appendRow|setValue|setValues|deleteRow|insertSheet/);
+});
+
+test('audit rinci baris master santri tetap read-only', () => {
+  const audit = section(backend, 'function auditDetailBarisMasterSantriV56()', 'function applyIdentityMigrationV56(confirmation)');
+  assert.match(audit, /identityReadRowsV56\(ss, 'Data'\)/);
+  assert.match(audit, /rincianBaris: rows/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet/);
 });
 
 test('penyimpanan baru dapat menghubungkan record dengan ID master yang sudah ada', () => {
