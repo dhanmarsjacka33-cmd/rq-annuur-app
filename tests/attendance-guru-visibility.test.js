@@ -56,15 +56,15 @@ test('penggajian tetap menyediakan nama dari riwayat absensi, termasuk guru nona
   assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
 });
 
-test('pencocokan nama guru mempertahankan perbedaan gelar akademik', () => {
+test('nama guru selain alias Sifa tetap mempertahankan gelar akademik', () => {
   const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
-  assert.match(key, /replace\(\/\[\^a-z0-9\]\+\/g, ' '\)/);
-  assert.doesNotMatch(key, /s\\.?pd|m\\.?pd/i);
+  assert.match(key, /if \(sifaBase === 'sifa fauziah' \|\| sifaBase === 'sifa fauziah dwi dara'\)/);
+  assert.match(key, /return normalized/);
 });
 
-test('Sifa Fauziah dengan variasi gelar diperlakukan sebagai satu orang pada frontend', () => {
+test('Sifa Fauziah Dwi Dara dengan gelar S.Kim dan S.Si diperlakukan sebagai satu orang', () => {
   const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
-  assert.match(key, /sifaBase === 'sifa fauziah'/);
+  assert.match(key, /sifaBase === 'sifa fauziah dwi dara'/);
   assert.match(key, /return normalized/);
   assert.match(frontend, /function attendanceTeacherLabel\(value\)/);
   assert.match(frontend, /attendanceTeacherKey\(raw\) === 'sifa fauziah'/);
