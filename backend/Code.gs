@@ -95,7 +95,7 @@ function identityReadRowsV56(ss, sheetName) {
 }
 
 function identityBuildLookupMapsV56(ss) {
-  var studentByKey = {}, studentByName = {}, guruByKey = {};
+  var studentByKey = {}, studentByName = {}, studentContexts = {}, guruByKey = {};
   identityReadRowsV56(ss, 'MasterSantri').forEach(function(r) {
     var id = String(r.student_id || '').trim();
     if (!id) return;
@@ -109,6 +109,15 @@ function identityBuildLookupMapsV56(ss) {
       if (Object.prototype.hasOwnProperty.call(studentByName, nameKey) && studentByName[nameKey] !== id) studentByName[nameKey] = '__CONFLICT__';
       else if (!Object.prototype.hasOwnProperty.call(studentByName, nameKey)) studentByName[nameKey] = id;
     }
+    if (!studentContexts[id]) studentContexts[id] = [];
+    try {
+      var savedContexts = JSON.parse(String(r.contexts_json || '[]'));
+      if (Array.isArray(savedContexts)) savedContexts.forEach(function(context) {
+        if (context && studentContexts[id].indexOf(String(context)) === -1) studentContexts[id].push(String(context));
+      });
+    } catch (err) {}
+    var currentContext = String(r.unit || '').trim().toLowerCase() + '|' + String(r.kelas || '').trim().toLowerCase();
+    if (currentContext !== '|' && studentContexts[id].indexOf(currentContext) === -1) studentContexts[id].push(currentContext);
   });
   identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
     var id = String(r.guru_id || '').trim();
@@ -123,21 +132,32 @@ function identityBuildLookupMapsV56(ss) {
       else if (!Object.prototype.hasOwnProperty.call(guruByKey, key)) guruByKey[key] = id;
     });
   });
-  return { studentByKey: studentByKey, studentByName: studentByName, guruByKey: guruByKey };
+  return { studentByKey: studentByKey, studentByName: studentByName, studentContexts: studentContexts, guruByKey: guruByKey };
+}
+
+function identityResolveStudentIdV56(name, unit, kelas, maps) {
+  var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+  var id = key && maps.studentByKey[key];
+  if (!id || id === '__CONFLICT__') {
+    var nameKey = securityNormalizeNameV55(name);
+    id = nameKey && maps.studentByName[nameKey];
+  }
+  if (!id || id === '__CONFLICT__') return '';
+  var unitValue = String(unit || '').trim().toLowerCase();
+  var classValue = String(kelas || '').trim().toLowerCase();
+  if (unitValue && classValue) {
+    var context = unitValue + '|' + classValue;
+    var allowedContexts = maps.studentContexts[id] || [];
+    if (allowedContexts.length && allowedContexts.indexOf(context) === -1) return '';
+  }
+  return id;
 }
 
 function identityAttachIdsV56(sheetName, record, maps) {
   var copy = Object.assign({}, record || {});
-  maps = maps || { studentByKey: {}, studentByName: {}, guruByKey: {} };
+  maps = maps || { studentByKey: {}, studentByName: {}, studentContexts: {}, guruByKey: {} };
   if (!copy.student_id && copy.child_name) {
-    var exactStudent = identityNormalizeStudentKeyV56(copy.child_name, copy.unit, copy.kelas);
-    var studentId = exactStudent && maps.studentByKey[exactStudent];
-    if (studentId === '__CONFLICT__') studentId = '';
-    if (!studentId) {
-      var nameKey = securityNormalizeNameV55(copy.child_name);
-      studentId = nameKey && maps.studentByName[nameKey];
-      if (studentId === '__CONFLICT__') studentId = '';
-    }
+    var studentId = identityResolveStudentIdV56(copy.child_name, copy.unit, copy.kelas, maps);
     if (studentId) copy.student_id = studentId;
   }
   if (!copy.guru_id && copy.guru) {
@@ -255,7 +275,7 @@ function applyIdentityMigrationV56(confirmation) {
     }
     var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
     studentIds[item.key] = id;
-    newStudentRows.push([id, item.name, item.unit, item.kelas, item.active ? 'aktif' : 'arsip', now, now]);
+    newStudentRows.push([id, item.name, item.unit, item.kelas, item.active ? 'aktif' : 'arsip', JSON.stringify(item.contexts), now, now]);
   });
   if (newStudentRows.length) studentSheet.getRange(studentSheet.getLastRow() + 1, 1, newStudentRows.length, 7).setValues(newStudentRows);
 
@@ -290,13 +310,7 @@ function applyIdentityMigrationV56(confirmation) {
       var id = currentId;
       var name = String(values[i][nameIndex] || '').trim();
       if (!id && name && kind === 'student') {
-        var key = identityNormalizeStudentKeyV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex]);
-        id = key && maps.studentByKey[key];
-        if (!id || id === '__CONFLICT__') {
-          var nameKey = securityNormalizeNameV55(name);
-          id = nameKey && maps.studentByName[nameKey];
-          if (id === '__CONFLICT__') id = '';
-        }
+        id = identityResolveStudentIdV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex], maps);
       } else if (!id && name && kind === 'teacher') {
         var teacherKey = identityNormalizeTeacherKeyV56(name);
         id = teacherKey && maps.guruByKey[teacherKey];
@@ -377,7 +391,7 @@ function checkAndInitSheets() {
   initSheet(ss, 'LogAktivitas', ['record_id','timestamp','user','aksi','sheet','detail']);
   initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','guru_id','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
   initSheet(ss, 'AuditKeuangan', ['record_id','timestamp','user','aksi','sheet','record_id_target','data_lama','data_baru']);
-  initSheet(ss, 'MasterSantri', ['student_id','nama','unit','kelas','status','created_at','updated_at']);
+  initSheet(ss, 'MasterSantri', ['student_id','nama','unit','kelas','status','contexts_json','created_at','updated_at']);
   initSheet(ss, 'MasterGuru', ['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at']);
 
   const mk = ss.getSheetByName('MasterKategori');
