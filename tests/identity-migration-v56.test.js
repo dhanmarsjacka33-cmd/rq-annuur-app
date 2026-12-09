@@ -109,6 +109,18 @@ test('audit rinci baris master santri tetap read-only', () => {
   assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet/);
 });
 
+test('audit lanjutan seluruh baris master menyediakan paginasi dan pembanding isi secara read-only', () => {
+  const audit = section(backend, 'function auditLanjutanBarisMasterSantriV56(', 'function applyIdentityMigrationV56(confirmation)');
+  assert.match(audit, /totalIdentitasBerulang/);
+  assert.match(audit, /totalBarisDalamIdentitasBerulang/);
+  assert.match(audit, /nextOffset/);
+  assert.match(audit, /kolomBerbedaSelainRecordId/);
+  assert.match(audit, /kolomTerisi/);
+  assert.match(audit, /Math\.min\(10/);
+  assert.match(audit, /group\.rows\.length > 1/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
+});
+
 test('penyimpanan baru dapat menghubungkan record dengan ID master yang sudah ada', () => {
   assert.match(backend, /function identityBuildLookupMapsV56\(ss\)/);
   assert.match(backend, /function identityAttachIdsV56\(sheetName, record, maps\)/);
