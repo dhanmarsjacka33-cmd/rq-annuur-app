@@ -21,7 +21,7 @@ let waliChartInstance = null;
 let kasChartInstance = null;
 let gajiChartInstance = null;
 let modalAbsenState = { sesi: '', posisiPilihan: [] };
-let kalenderState = { guru: '', month: '' };
+let kalenderState = { guru: '', guruId: '', month: '' };
 let kalenderSelectedDate = '';
 
 window.openMenuSheet = function() {
@@ -181,6 +181,33 @@ function getUniqueActiveGurus() {
     if (key && !map.has(key)) map.set(key, label);
   });
   return Array.from(map.values()).sort(function(a, b) { return a.localeCompare(b, 'id'); });
+}
+
+function getUniqueActiveGuruOptions() {
+  const map = new Map();
+  records.forEach(function(r) {
+    if (!r || String(r.type || '').trim() !== '') return;
+    if (!r.child_name || !r.unit || !r.kelas || !r.guru) return;
+    const nameKey = attendanceTeacherKey(r.guru);
+    const id = String(r.guru_id || '').trim();
+    const key = id ? 'id:' + id : 'name:' + nameKey;
+    if (nameKey && !map.has(key)) map.set(key, { id: id, name: attendanceTeacherLabel(r.guru), key: nameKey });
+  });
+  return disambiguateTeacherOptionLabels(Array.from(map.values()));
+}
+
+function disambiguateTeacherOptionLabels(options) {
+  const counts = {};
+  options.forEach(function(item) {
+    const key = item.name.toLowerCase();
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  options.forEach(function(item) {
+    item.label = counts[item.name.toLowerCase()] > 1 && item.id
+      ? item.name + ' · ' + item.id.slice(-4)
+      : item.name;
+  });
+  return options.sort(function(a, b) { return a.label.localeCompare(b.label, 'id'); });
 }
 
 function formatMonthYear(ym) {
@@ -1763,15 +1790,29 @@ function attendanceTeacherLabel(value) {
 // Gabungkan guru dari master/riwayat akademik DAN riwayat AbsensiGuru.
 // Ini menjaga guru lama tetap bisa dipilih untuk kalender dan penggajian.
 function getUniqueAbsensiGurus() {
-  const map = new Map();
-  const names = records.map(function(r) { return r && r.guru ? r.guru : ''; })
-    .concat(recordsAbsensiGuru.map(function(r) { return r && r.guru ? r.guru : ''; }));
-  names.forEach(function(name) {
-    const key = attendanceTeacherKey(name);
-    const label = attendanceTeacherLabel(name);
-    if (key && !map.has(key)) map.set(key, label);
+  const idByName = new Map();
+  records.forEach(function(r) {
+    if (!r || String(r.type || '').trim() !== '' || !r.guru) return;
+    const key = attendanceTeacherKey(r.guru);
+    const id = String(r.guru_id || '').trim();
+    if (!key || !id) return;
+    if (idByName.has(key) && idByName.get(key) !== id) idByName.set(key, '__CONFLICT__');
+    else if (!idByName.has(key)) idByName.set(key, id);
   });
-  return Array.from(map.values()).sort(function(x, y) { return x.localeCompare(y, 'id'); });
+
+  const map = new Map();
+  const rows = records.map(function(r) { return r || {}; })
+    .concat(recordsAbsensiGuru.map(function(r) { return r || {}; }));
+  rows.forEach(function(row) {
+    const name = String(row.guru || '').trim();
+    const nameKey = attendanceTeacherKey(name);
+    if (!nameKey) return;
+    let id = String(row.guru_id || '').trim();
+    if (!id && idByName.has(nameKey) && idByName.get(nameKey) !== '__CONFLICT__') id = idByName.get(nameKey);
+    const key = id ? 'id:' + id : 'name:' + nameKey;
+    if (!map.has(key)) map.set(key, { id: id, name: attendanceTeacherLabel(name), key: nameKey });
+  });
+  return disambiguateTeacherOptionLabels(Array.from(map.values()));
 }
 
 function attendanceDateKey(value) {
@@ -1796,17 +1837,21 @@ function attendanceDateKey(value) {
 function updateBendaharaTeacherDropdown() {
   const activeList = getUniqueActiveGurus();
   const salaryList = getUniqueAbsensiGurus();
-  const makeOptions = function(list) {
-    return '<option value="">-- Pilih Guru --</option>' + list.map(function(t) {
-      return '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>';
+  const makeNameOptions = function(list) {
+    return '<option value="">-- Pilih Guru --</option>' + list.map(function(name) {
+      return '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
     }).join('');
   };
+  const salaryOptions = '<option value="">-- Pilih Guru --</option>' + salaryList.map(function(item) {
+    const value = item.id ? 'id:' + item.id : 'name:' + item.key;
+    return '<option value="' + escapeHtml(value) + '" data-guru-id="' + escapeHtml(item.id) + '" data-guru-name="' + escapeHtml(item.name) + '">' + escapeHtml(item.label) + '</option>';
+  }).join('');
   const a = document.getElementById('salary-teacher-select');
-  if (a) a.innerHTML = makeOptions(salaryList);
+  if (a) a.innerHTML = salaryOptions;
   const b = document.getElementById('izin-guru-nama');
-  if (b) b.innerHTML = makeOptions(activeList);
+  if (b) b.innerHTML = makeNameOptions(activeList);
   const c = document.getElementById('gp-guru-nama');
-  if (c) c.innerHTML = makeOptions(activeList);
+  if (c) c.innerHTML = makeNameOptions(activeList);
 }
 
 document.getElementById('btn-absen-masuk-guru').addEventListener('click', function() {
@@ -2046,16 +2091,26 @@ function initKalenderGuru() {
   const role = activeUser.role.toLowerCase();
   kalenderState.month = new Date().toISOString().slice(0, 7);
   if (role === 'bendahara') {
-    const guruList = getUniqueActiveGurus();
+    const guruList = getUniqueActiveGuruOptions();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) {
-      sel.innerHTML = '<option value="">-- Semua Guru --</option>' + guruList.map(function(g) { return '<option value="' + g + '">' + g + '</option>'; }).join('');
+      sel.innerHTML = '<option value="">-- Semua Guru --</option>' + guruList.map(function(item) {
+        const value = item.id ? 'id:' + item.id : 'name:' + item.key;
+        return '<option value="' + escapeHtml(value) + '" data-guru-id="' + escapeHtml(item.id) + '" data-guru-name="' + escapeHtml(item.name) + '">' + escapeHtml(item.label) + '</option>';
+      }).join('');
       sel.classList.remove('is-hidden');
-      sel.onchange = function() { kalenderState.guru = sel.value; renderKalenderGuru(); };
+      sel.onchange = function() {
+        const option = sel.options[sel.selectedIndex];
+        kalenderState.guru = option && option.dataset.guruName ? option.dataset.guruName : '';
+        kalenderState.guruId = option && option.dataset.guruId ? option.dataset.guruId : '';
+        renderKalenderGuru();
+      };
     }
     kalenderState.guru = '';
+    kalenderState.guruId = '';
   } else {
     kalenderState.guru = normalizeName(activeUser.nama_terkait || activeUser.username);
+    kalenderState.guruId = String(activeUser.guru_id || '').trim();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) sel.classList.add('is-hidden');
   }
@@ -2068,7 +2123,9 @@ function renderKalenderGuru() {
   document.getElementById('kalender-guru-title').textContent = guru || 'Semua Guru';
   document.getElementById('kalender-guru-month').textContent = new Date(month + '-01').toLocaleString('id-ID', { month: 'long', year: 'numeric' });
   const selectedGuruKey = attendanceTeacherKey(guru);
+  const selectedGuruId = String(kalenderState.guruId || '').trim();
   const data = recordsAbsensiGuru.filter(function(a) {
+    if (selectedGuruId && a.guru_id) return String(a.guru_id).trim() === selectedGuruId;
     if (selectedGuruKey && attendanceTeacherKey(a.guru) !== selectedGuruKey) return false;
     return attendanceDateKey(a.date).slice(0, 7) === month;
   });
