@@ -75,6 +75,15 @@ test('Sifa Fauziah dengan variasi gelar diperlakukan sebagai satu orang pada fro
   assert.match(payroll, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
 });
 
+test('kalender dan penggajian memakai guru_id bila tersedia', () => {
+  assert.match(frontend, /function getUniqueActiveGuruOptions\(\)/);
+  assert.match(frontend, /data-guru-id=/);
+  assert.match(frontend, /kalenderState\.guruId/);
+  assert.match(frontend, /getRekapGaji\(\{ guru: t, guru_id: guruId/);
+  assert.match(backend, /const filterGuruId = String\(payload\.guru_id \|\| ''\)/);
+  assert.match(backend, /const gId = String\(payload\.guru_id \|\| ''\)/);
+});
+
 test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {
   assert.match(frontend, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
   assert.match(frontend, /attendanceDateKey\(a\.date\) === dateStr/);
