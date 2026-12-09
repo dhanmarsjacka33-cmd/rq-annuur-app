@@ -96,6 +96,33 @@ test('request dispatcher derives sessions from server-side account data', () => 
   assert.match(source, /securityAccountByUsernameV55\(saved\.username\)/);
 });
 
+test('akun dan sesi membawa guru_id serta student_ids dari server', () => {
+  assert.match(source, /guru_id: headers\.guru_id === undefined/);
+  assert.match(source, /student_ids: headers\.student_ids === undefined/);
+  assert.match(source, /guru_id: account\.guru_id \|\| ''/);
+  assert.match(source, /student_ids: account\.student_ids \|\| ''/);
+});
+
+test('fallback nama guru menyatukan gelar Sifa yang sudah dikonfirmasi saja', () => {
+  const { context } = createSecurityContext();
+  assert.equal(
+    context.securityNormalizeTeacherIdentityV56('Sifa Fauziah, S.Pd.I.'),
+    context.securityNormalizeTeacherIdentityV56('Sifa Fauziah, S.Ag.')
+  );
+  assert.notEqual(
+    context.securityNormalizeTeacherIdentityV56('Dewi, S.Pd.'),
+    context.securityNormalizeTeacherIdentityV56('Dewi, S.Ag.')
+  );
+});
+
+test('otorisasi guru dan santri mengutamakan ID stabil dengan fallback data lama', () => {
+  assert.match(source, /function securityTeacherIdentityMatchesV56/);
+  assert.match(source, /if \(accountId && recordId\) return accountId === recordId/);
+  assert.match(source, /function securityStudentIdentityMatchesV56/);
+  assert.match(source, /if \(targetId && savedId\) return targetId === savedId/);
+  assert.match(source, /securityTeacherIdentityMatchesV56\(saved\.guru_id, saved\.guru, session\)/);
+});
+
 test('role and sheet authorization is enforced in the backend', () => {
   assert.match(source, /function securityAllowedSheetsV55/);
   assert.match(source, /securityAllowedSheetsV55\(action, sheetName, session\.role\)/);

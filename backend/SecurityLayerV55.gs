@@ -73,6 +73,8 @@ function securityAccountByUsernameV55(username) {
       username: current,
       role: securityNormalizeRoleV55(data[i][iRole]),
       nama_terkait: iName === undefined ? '' : String(data[i][iName] || '').trim(),
+      guru_id: headers.guru_id === undefined ? '' : String(data[i][headers.guru_id] || '').trim(),
+      student_ids: headers.student_ids === undefined ? '' : String(data[i][headers.student_ids] || '').trim(),
       headers: headers,
       sheet: sheet
     };
@@ -246,6 +248,8 @@ function securityLoginV55(username, password) {
     username: account.username,
     role: account.role,
     nama_terkait: account.nama_terkait,
+    guru_id: account.guru_id || '',
+    student_ids: account.student_ids || '',
     token: token
   };
 }
@@ -286,19 +290,38 @@ function securityTeacherCanWriteDataV55(record) {
   return !!record && allowedTypes.indexOf(String(record.type || '').trim()) > -1;
 }
 
+function securityNormalizeTeacherIdentityV56(value) {
+  var normalized = securityNormalizeNameV55(value);
+  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
+  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+}
+
+function securityTeacherIdentityMatchesV56(rowGuruId, rowGuruName, session) {
+  var accountId = String(session && session.guru_id || '').trim();
+  var recordId = String(rowGuruId || '').trim();
+  if (accountId && recordId) return accountId === recordId;
+  return securityNormalizeTeacherIdentityV56(rowGuruName) === securityNormalizeTeacherIdentityV56(session && session.nama_terkait);
+}
+
+function securityStudentIdentityMatchesV56(rowStudentId, rowStudentName, record) {
+  var targetId = String(record && record.student_id || '').trim();
+  var savedId = String(rowStudentId || '').trim();
+  if (targetId && savedId) return targetId === savedId;
+  return securityNormalizeNameV55(rowStudentName) === securityNormalizeNameV55(record && record.child_name);
+}
+
 function securityTeacherOwnsClassV55(record, session) {
-  if (!record || !record.unit || !record.kelas || !session.nama_terkait) return false;
+  if (!record || !record.unit || !record.kelas || (!session.nama_terkait && !session.guru_id)) return false;
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
   if (!sheet || sheet.getLastRow() <= 1) return false;
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
-  var iType = headers.type, iGuru = headers.guru, iUnit = headers.unit, iKelas = headers.kelas;
+  var iType = headers.type, iGuru = headers.guru, iGuruId = headers.guru_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iGuru, iUnit, iKelas].some(function (i) { return i === undefined; })) return false;
-  var teacher = securityNormalizeNameV55(session.nama_terkait);
   for (var i = 1; i < rows.length; i++) {
     var type = String(rows[i][iType] || '').trim();
     if (type) continue;
-    if (securityNormalizeNameV55(rows[i][iGuru]) !== teacher) continue;
+    if (!securityTeacherIdentityMatchesV56(iGuruId === undefined ? '' : rows[i][iGuruId], rows[i][iGuru], session)) continue;
     if (String(rows[i][iUnit] || '').trim() !== String(record.unit || '').trim()) continue;
     if (String(rows[i][iKelas] || '').trim() !== String(record.kelas || '').trim()) continue;
     return true;
@@ -307,11 +330,11 @@ function securityTeacherOwnsClassV55(record, session) {
 }
 
 function securityTeacherOwnsStudentRecordV55(record, session) {
-  if (!record || !session || !session.nama_terkait) return false;
+  if (!record || !session || (!session.nama_terkait && !session.guru_id)) return false;
   if (String(record.type || '').trim() === 'Absensi' &&
       String(record.attendance_type || '') === 'guru' &&
       !record.child_name) {
-    return securityNormalizeNameV55(record.guru) === securityNormalizeNameV55(session.nama_terkait);
+    return securityTeacherIdentityMatchesV56(record.guru_id, record.guru, session);
   }
   if (!record.child_name || !securityTeacherOwnsClassV55(record, session)) return false;
 
@@ -319,12 +342,11 @@ function securityTeacherOwnsStudentRecordV55(record, session) {
   if (!sheet || sheet.getLastRow() <= 1) return false;
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
-  var iType = headers.type, iChild = headers.child_name, iUnit = headers.unit, iKelas = headers.kelas;
+  var iType = headers.type, iChild = headers.child_name, iStudentId = headers.student_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iChild, iUnit, iKelas].some(function (i) { return i === undefined; })) return false;
-  var targetName = securityNormalizeNameV55(record.child_name);
   for (var i = 1; i < rows.length; i++) {
     if (String(rows[i][iType] || '').trim()) continue;
-    if (securityNormalizeNameV55(rows[i][iChild]) !== targetName) continue;
+    if (!securityStudentIdentityMatchesV56(iStudentId === undefined ? '' : rows[i][iStudentId], rows[i][iChild], record)) continue;
     if (String(rows[i][iUnit] || '').trim() !== String(record.unit || '').trim()) continue;
     if (String(rows[i][iKelas] || '').trim() !== String(record.kelas || '').trim()) continue;
     return true;
@@ -338,12 +360,11 @@ function securityTeacherAssignedClassesV55(session) {
   if (!sheet || sheet.getLastRow() <= 1) return classes;
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
-  var iType = headers.type, iGuru = headers.guru, iUnit = headers.unit, iKelas = headers.kelas;
+  var iType = headers.type, iGuru = headers.guru, iGuruId = headers.guru_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iGuru, iUnit, iKelas].some(function (i) { return i === undefined; })) return classes;
-  var teacher = securityNormalizeNameV55(session.nama_terkait);
   for (var i = 1; i < rows.length; i++) {
     if (String(rows[i][iType] || '').trim()) continue;
-    if (securityNormalizeNameV55(rows[i][iGuru]) !== teacher) continue;
+    if (!securityTeacherIdentityMatchesV56(iGuruId === undefined ? '' : rows[i][iGuruId], rows[i][iGuru], session)) continue;
     var unit = String(rows[i][iUnit] || '').trim();
     var kelas = String(rows[i][iKelas] || '').trim();
     if (unit && kelas) classes[unit + '|' + kelas] = true;
@@ -353,19 +374,21 @@ function securityTeacherAssignedClassesV55(session) {
 
 function securityFilterTeacherDataV55(state, session) {
   var assigned = securityTeacherAssignedClassesV55(session);
-  var teacherName = securityNormalizeNameV55(session.nama_terkait);
   var allowedStudents = {};
+  var allowedStudentIds = {};
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
   if (sheet && sheet.getLastRow() > 1) {
     var rows = sheet.getDataRange().getValues();
     var headers = securityHeaderMapV55(rows[0]);
-    var iType = headers.type, iChild = headers.child_name, iUnit = headers.unit, iKelas = headers.kelas;
+    var iType = headers.type, iChild = headers.child_name, iStudentId = headers.student_id, iUnit = headers.unit, iKelas = headers.kelas;
     if ([iType, iChild, iUnit, iKelas].every(function (i) { return i !== undefined; })) {
       for (var i = 1; i < rows.length; i++) {
         if (String(rows[i][iType] || '').trim()) continue;
         var classKey = String(rows[i][iUnit] || '').trim() + '|' + String(rows[i][iKelas] || '').trim();
         var child = securityNormalizeNameV55(rows[i][iChild]);
-        if (assigned[classKey] && child) allowedStudents[child] = true;
+        var studentId = iStudentId === undefined ? '' : String(rows[i][iStudentId] || '').trim();
+        if (assigned[classKey] && studentId) allowedStudentIds[studentId] = true;
+        else if (assigned[classKey] && child) allowedStudents[child] = true;
       }
     }
   }
@@ -373,22 +396,24 @@ function securityFilterTeacherDataV55(state, session) {
     var type = String(row.type || '').trim();
     if (type.indexOf('Master') === 0 || type === 'Aturan Poin') return true;
     if (type === '' && row.guru) {
-      return securityNormalizeNameV55(row.guru) === teacherName;
+      return securityTeacherIdentityMatchesV56(row.guru_id, row.guru, session);
     }
     if (!row.unit || !row.kelas) return false;
     return !!assigned[String(row.unit).trim() + '|' + String(row.kelas).trim()];
   });
   state.fotoSantri = (state.fotoSantri || []).filter(function (row) {
-    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
+    var id = String(row.student_id || '').trim();
+    return id ? !!allowedStudentIds[id] : !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   state.pencapaian = (state.pencapaian || []).filter(function (row) {
-    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
+    var id = String(row.student_id || '').trim();
+    return id ? !!allowedStudentIds[id] : !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   return state;
 }
 
 function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
-  if (!record || !session || !session.nama_terkait) return false;
+  if (!record || !session || (!session.nama_terkait && !session.guru_id)) return false;
   var targetId = String(record.record_id || record.__backendId || '');
   if (!targetId) return false;
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName(sheetName);
@@ -402,7 +427,7 @@ function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
     var saved = {};
     rows[0].forEach(function (h, j) { saved[String(h)] = rows[i][j]; });
     if (sheetName === 'AbsensiGuru') {
-      return securityNormalizeNameV55(saved.guru) === securityNormalizeNameV55(session.nama_terkait);
+      return securityTeacherIdentityMatchesV56(saved.guru_id, saved.guru, session);
     }
     if (String(sheetName) !== 'Data') return false;
     return securityTeacherCanWriteDataV55(saved) &&
@@ -528,6 +553,7 @@ function securityPrepareDataRecordV55(sheetName, record, session) {
     if (!securityTeacherCanWriteDataV55(copy)) return null;
     if (copy.type !== 'Absensi') copy.guru = session.nama_terkait || session.username;
     else if (copy.attendance_type === 'guru') copy.guru = session.nama_terkait || session.username;
+    if (session.guru_id) copy.guru_id = session.guru_id;
   }
   if (['KeuanganSantri', 'BukuKas'].indexOf(sheetName) > -1) copy.input_by = session.username;
   return copy;
@@ -536,6 +562,7 @@ function securityPrepareDataRecordV55(sheetName, record, session) {
 function securitySafeAppStateV55(payload, session) {
   var role = session.role;
   var children = securityNormalizeChildrenV55(session.nama_terkait);
+  var linkedStudentIds = String(session.student_ids || '').split(',').map(function(id) { return id.trim(); }).filter(Boolean);
   var safePayload = Object.assign({}, payload, {
     role: role,
     names: role === 'wali' ? (children.length ? children : ['__NO_LINKED_STUDENT__']) : [],
@@ -544,20 +571,18 @@ function securitySafeAppStateV55(payload, session) {
   var state = getAllAppState(safePayload);
 
   if (role === 'wali') {
-    var allowed = {};
+    var allowed = {}, allowedIds = {};
     children.forEach(function (name) { allowed[name] = true; });
-    state.data = (state.data || []).filter(function (row) {
+    linkedStudentIds.forEach(function (id) { allowedIds[id] = true; });
+    function isLinkedStudent(row) {
+      var id = String(row.student_id || '').trim();
+      if (id && linkedStudentIds.length) return !!allowedIds[id];
       return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
-    state.keuSantri = (state.keuSantri || []).filter(function (row) {
-      return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
-    state.fotoSantri = (state.fotoSantri || []).filter(function (row) {
-      return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
-    state.pencapaian = (state.pencapaian || []).filter(function (row) {
-      return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
+    }
+    state.data = (state.data || []).filter(isLinkedStudent);
+    state.keuSantri = (state.keuSantri || []).filter(isLinkedStudent);
+    state.fotoSantri = (state.fotoSantri || []).filter(isLinkedStudent);
+    state.pencapaian = (state.pencapaian || []).filter(isLinkedStudent);
     state.bukuKas = [];
     state.absensiGuru = [];
     state.logAktivitas = [];

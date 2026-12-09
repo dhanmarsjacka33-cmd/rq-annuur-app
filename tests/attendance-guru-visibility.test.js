@@ -24,14 +24,14 @@ test('tanggal Date Google Sheets dinormalisasi memakai zona waktu spreadsheet', 
 test('rekap gaji memakai normalisasi tanggal dan nama guru yang konsisten', () => {
   const rekap = section(backend, 'function getRekapGaji(payload)', 'function getAllAppState(payload)');
   assert.match(rekap, /normalizeAbsensiDateV55\(rows\[i\]\[iD\], timeZone\)/);
-  assert.match(rekap, /securityNormalizeNameV55\(rows\[i\]\[iG\]\) !== securityNormalizeNameV55\(gF\)/);
+  assert.match(rekap, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
   assert.doesNotMatch(rekap, /rows\[i\]\[iD\]\.toString\(\)\.split\('T'\)/);
 });
 
 test('kalender backend memakai normalisasi tanggal dan nama guru', () => {
   const calendar = section(backend, 'function getKalenderGuru(payload)', 'function getRekapGaji(payload)');
   assert.match(calendar, /normalizeAbsensiDateV55\(rows\[i\]\[iD\], timeZone\)/);
-  assert.match(calendar, /securityNormalizeNameV55\(rows\[i\]\[iG\]\) !== securityNormalizeNameV55\(gF\)/);
+  assert.match(calendar, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
 });
 
 test('data AbsensiGuru mengirim tanggal lokal Sheet ke frontend', () => {
@@ -45,7 +45,7 @@ test('kalender hanya menawarkan guru yang masih aktif pada master santri', () =>
   const activeList = section(frontend, 'function getUniqueActiveGurus()', 'function formatMonthYear');
   assert.match(activeList, /String\(r\.type \|\| ''\)\.trim\(\) !== ''/);
   assert.match(activeList, /if \(!r\.child_name \|\| !r\.unit \|\| !r\.kelas \|\| !r\.guru\) return/);
-  assert.match(activeList, /formatStandardName\(String\(r\.guru\)\.trim\(\)\)/);
+  assert.match(activeList, /attendanceTeacherLabel\(r\.guru\)/);
   assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
 });
 
@@ -60,6 +60,28 @@ test('pencocokan nama guru mempertahankan perbedaan gelar akademik', () => {
   const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
   assert.match(key, /replace\(\/\[\^a-z0-9\]\+\/g, ' '\)/);
   assert.doesNotMatch(key, /s\\.?pd|m\\.?pd/i);
+});
+
+test('Sifa Fauziah dengan variasi gelar diperlakukan sebagai satu orang pada frontend', () => {
+  const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
+  assert.match(key, /sifaBase === 'sifa fauziah'/);
+  assert.match(key, /return normalized/);
+  assert.match(frontend, /function attendanceTeacherLabel\(value\)/);
+  assert.match(frontend, /attendanceTeacherKey\(raw\) === 'sifa fauziah'/);
+  assert.match(backend, /function normalizeTeacherIdentityV55\(value\)/);
+  const calendar = section(backend, 'function getKalenderGuru(payload)', 'function getRekapGaji(payload)');
+  const payroll = section(backend, 'function getRekapGaji(payload)', 'function getAllAppState(payload)');
+  assert.match(calendar, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
+  assert.match(payroll, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
+});
+
+test('kalender dan penggajian memakai guru_id bila tersedia', () => {
+  assert.match(frontend, /function getUniqueActiveGuruOptions\(\)/);
+  assert.match(frontend, /data-guru-id=/);
+  assert.match(frontend, /kalenderState\.guruId/);
+  assert.match(frontend, /getRekapGaji\(\{ guru: t, guru_id: guruId/);
+  assert.match(backend, /const filterGuruId = String\(payload\.guru_id \|\| ''\)/);
+  assert.match(backend, /const gId = String\(payload\.guru_id \|\| ''\)/);
 });
 
 test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {

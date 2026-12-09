@@ -58,24 +58,351 @@ function normalizeStudentName(value) {
   }).join(' ');
 }
 
+// ============================================================
+// IDENTITAS TETAP SANTRI & GURU — V56
+// Tahap awal: siapkan skema dan audit migrasi yang READ-ONLY.
+// Tidak membuat ID atau mengubah baris lama sampai migrasi disetujui.
+// ============================================================
+
+// student_id tidak bergantung pada kelas/unit karena santri bisa pindah kelas.
+// Nama yang sama di beberapa konteks ditandai ambigu dan tidak dimigrasikan otomatis.
+function identityNormalizeStudentKeyV56(name, unit, kelas) {
+  return securityNormalizeNameV55(name);
+}
+
+// Gelar hanya diabaikan untuk alias Sifa Fauziah yang sudah dikonfirmasi
+// pengguna sebagai satu orang. Nama lain tetap mempertahankan gelarnya.
+function identityNormalizeTeacherKeyV56(name) {
+  var raw = String(name || '').trim();
+  var baseRaw = raw;
+  var degreeSuffix = /[,\s]+(S\.?Pd\.?I?\.?|M\.?Pd\.?I?\.?|S\.?Ag\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?I?\.?|M\.?Th\.?I?\.?|M\.?Hum\.?|S\.?H\.?|M\.?H\.?|S\.?Psi\.?|M\.?Psi\.?|S\.?T\.?|M\.?T\.?)\s*$/i;
+  while (degreeSuffix.test(baseRaw)) baseRaw = baseRaw.replace(degreeSuffix, '');
+  var base = securityNormalizeNameV55(baseRaw);
+  if (base === 'sifa fauziah') return 'sifa fauziah';
+  return securityNormalizeNameV55(raw);
+}
+
+function identityReadRowsV56(ss, sheetName) {
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return String(h || '').trim(); });
+  return values.slice(1).map(function(row, index) {
+    var obj = { __row: index + 2 };
+    headers.forEach(function(h, i) { obj[h] = row[i]; });
+    return obj;
+  });
+}
+
+function identityBuildLookupMapsV56(ss) {
+  var studentByKey = {}, studentByName = {}, studentContexts = {}, guruByKey = {};
+  identityReadRowsV56(ss, 'MasterSantri').forEach(function(r) {
+    var id = String(r.student_id || '').trim();
+    if (!id) return;
+    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+    if (key) {
+      if (Object.prototype.hasOwnProperty.call(studentByKey, key) && studentByKey[key] !== id) studentByKey[key] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(studentByKey, key)) studentByKey[key] = id;
+    }
+    var nameKey = securityNormalizeNameV55(r.nama);
+    if (nameKey) {
+      if (Object.prototype.hasOwnProperty.call(studentByName, nameKey) && studentByName[nameKey] !== id) studentByName[nameKey] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(studentByName, nameKey)) studentByName[nameKey] = id;
+    }
+    if (!studentContexts[id]) studentContexts[id] = [];
+    try {
+      var savedContexts = JSON.parse(String(r.contexts_json || '[]'));
+      if (Array.isArray(savedContexts)) savedContexts.forEach(function(context) {
+        if (context && studentContexts[id].indexOf(String(context)) === -1) studentContexts[id].push(String(context));
+      });
+    } catch (err) {}
+    var currentContext = String(r.unit || '').trim().toLowerCase() + '|' + String(r.kelas || '').trim().toLowerCase();
+    if (currentContext !== '|' && studentContexts[id].indexOf(currentContext) === -1) studentContexts[id].push(currentContext);
+  });
+  identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
+    var id = String(r.guru_id || '').trim();
+    if (!id) return;
+    var keys = [String(r.nama_kunci || '').trim(), identityNormalizeTeacherKeyV56(r.nama)];
+    try {
+      var aliases = JSON.parse(String(r.alias_json || '[]'));
+      if (Array.isArray(aliases)) aliases.forEach(function(alias) { keys.push(identityNormalizeTeacherKeyV56(alias)); });
+    } catch (err) {}
+    keys.filter(Boolean).forEach(function(key) {
+      if (Object.prototype.hasOwnProperty.call(guruByKey, key) && guruByKey[key] !== id) guruByKey[key] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(guruByKey, key)) guruByKey[key] = id;
+    });
+  });
+  return { studentByKey: studentByKey, studentByName: studentByName, studentContexts: studentContexts, guruByKey: guruByKey };
+}
+
+function identityResolveStudentIdV56(name, unit, kelas, maps) {
+  var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+  var id = key && maps.studentByKey[key];
+  if (!id || id === '__CONFLICT__') {
+    var nameKey = securityNormalizeNameV55(name);
+    id = nameKey && maps.studentByName[nameKey];
+  }
+  if (!id || id === '__CONFLICT__') return '';
+  var unitValue = String(unit || '').trim().toLowerCase();
+  var classValue = String(kelas || '').trim().toLowerCase();
+  if (unitValue && classValue) {
+    var context = unitValue + '|' + classValue;
+    var allowedContexts = maps.studentContexts[id] || [];
+    if (allowedContexts.length && allowedContexts.indexOf(context) === -1) return '';
+  }
+  return id;
+}
+
+function identityAttachIdsV56(sheetName, record, maps) {
+  var copy = Object.assign({}, record || {});
+  maps = maps || { studentByKey: {}, studentByName: {}, studentContexts: {}, guruByKey: {} };
+  if (!copy.student_id && copy.child_name) {
+    var studentId = identityResolveStudentIdV56(copy.child_name, copy.unit, copy.kelas, maps);
+    if (studentId) copy.student_id = studentId;
+  }
+  if (!copy.guru_id && copy.guru) {
+    var teacherKey = identityNormalizeTeacherKeyV56(copy.guru);
+    if (teacherKey && maps.guruByKey[teacherKey] && maps.guruByKey[teacherKey] !== '__CONFLICT__') copy.guru_id = maps.guruByKey[teacherKey];
+  }
+  return copy;
+}
+
+// Audit ini hanya membaca Spreadsheet (read-only); apply ID dijalankan terpisah dengan token konfirmasi.
+// setelah backend V56 dipasang; tidak membuat sheet, ID, atau mengubah data.
+function previewIdentityMigrationV56() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var dataRows = identityReadRowsV56(ss, 'Data');
+  var attendanceRows = identityReadRowsV56(ss, 'AbsensiGuru');
+  var financeRows = identityReadRowsV56(ss, 'KeuanganSantri');
+  var photoRows = identityReadRowsV56(ss, 'FotoSantri');
+  var achievementRows = identityReadRowsV56(ss, 'Pencapaian');
+  var accountRows = identityReadRowsV56(ss, 'Akun');
+  var salaryRows = identityReadRowsV56(ss, 'RekapGaji');
+
+  var students = {};
+  function addStudent(row, source) {
+    var name = String(row.child_name || '').trim();
+    var unit = String(row.unit || '').trim();
+    var kelas = String(row.kelas || '').trim();
+    if (!name || !unit || !kelas) return;
+    var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, masterRows: 0, masterRowKeys: [], active: false, ambiguous: false };
+    var contextKey = unit.toLowerCase() + '|' + kelas.toLowerCase();
+    if (students[key].contexts.indexOf(contextKey) === -1) students[key].contexts.push(contextKey);
+    if (students[key].contexts.length > 1) students[key].ambiguous = true;
+    students[key].sources[source] = (students[key].sources[source] || 0) + 1;
+    if (source === 'Data master') {
+      students[key].active = true;
+      students[key].masterRows++;
+      var masterRowKey = String(row.record_id || row.__row || '');
+      if (masterRowKey && students[key].masterRowKeys.indexOf(masterRowKey) === -1) students[key].masterRowKeys.push(masterRowKey);
+      if (students[key].masterRowKeys.length > 1) students[key].ambiguous = true;
+    }
+    students[key].rows++;
+  }
+  dataRows.forEach(function(r) {
+    if (!String(r.type || '').trim()) addStudent(r, 'Data master');
+    else if (r.child_name) addStudent(r, 'Data riwayat');
+  });
+  financeRows.forEach(function(r) { addStudent(r, 'KeuanganSantri'); });
+  photoRows.forEach(function(r) { addStudent(r, 'FotoSantri'); });
+  achievementRows.forEach(function(r) { addStudent(r, 'Pencapaian'); });
+
+  var teachers = {};
+  function addTeacher(value, source) {
+    var name = String(value || '').trim();
+    var key = identityNormalizeTeacherKeyV56(name);
+    if (!name || !key) return;
+    if (!teachers[key]) teachers[key] = { key: key, canonicalName: name, aliases: [], sources: {}, rows: 0, active: false };
+    if (teachers[key].aliases.indexOf(name) === -1) teachers[key].aliases.push(name);
+    teachers[key].sources[source] = (teachers[key].sources[source] || 0) + 1;
+    if (source === 'Data master') teachers[key].active = true;
+    teachers[key].rows++;
+  }
+  dataRows.forEach(function(r) { if (r.guru) addTeacher(r.guru, String(r.type || '').trim() ? 'Data riwayat' : 'Data master'); });
+  attendanceRows.forEach(function(r) { addTeacher(r.guru, 'AbsensiGuru'); });
+  accountRows.forEach(function(r) { addTeacher(r.Nama_Terkait, 'Akun'); });
+  salaryRows.forEach(function(r) { addTeacher(r.guru, 'RekapGaji'); });
+
+  var studentList = Object.keys(students).map(function(k) { return students[k]; });
+  var teacherList = Object.keys(teachers).map(function(k) { return teachers[k]; });
+  studentList.sort(function(a, b) { return a.name.localeCompare(b.name, 'id'); });
+  teacherList.sort(function(a, b) { return a.canonicalName.localeCompare(b.canonicalName, 'id'); });
+
+  return {
+    ok: true,
+    mode: 'READ_ONLY_PREVIEW',
+    message: 'Audit selesai. Tidak ada sheet, ID, atau baris data yang dibuat/diubah.',
+    counts: {
+      studentIdentities: studentList.length,
+      teacherIdentities: teacherList.length,
+      sifaFauziahAliasGroup: teacherList.filter(function(t) { return t.key === 'sifa fauziah'; }).length,
+      dataRows: dataRows.length,
+      attendanceRows: attendanceRows.length
+    },
+    students: studentList,
+    teachers: teacherList
+  };
+}
+
+// Jalankan HANYA setelah hasil preview diperiksa dan disetujui.
+// Fungsi ini hanya mengisi ID kosong; tidak menimpa ID yang sudah ada
+// dan tidak menghapus baris. Tidak dipanggil otomatis oleh aplikasi.
+function applyIdentityMigrationV56(confirmation) {
+  if (String(confirmation || '') !== 'SETUJUI_MIGRASI_IDENTITAS_V56') {
+    return { ok: false, error: 'KONFIRMASI_DIBUTUHKAN', message: 'Gunakan token SETUJUI_MIGRASI_IDENTITAS_V56 setelah memeriksa preview.' };
+  }
+
+  checkAndInitSheets();
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var preview = previewIdentityMigrationV56();
+  var now = new Date();
+  var conflicts = [];
+
+  var existingStudents = identityReadRowsV56(ss, 'MasterSantri');
+  var studentIds = {};
+  existingStudents.forEach(function(r) {
+    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+    var id = String(r.student_id || '').trim();
+    if (!key || !id) return;
+    if (Object.prototype.hasOwnProperty.call(studentIds, key) && studentIds[key] !== id) studentIds[key] = '__CONFLICT__';
+    else if (!Object.prototype.hasOwnProperty.call(studentIds, key)) studentIds[key] = id;
+  });
+  var studentSheet = ss.getSheetByName('MasterSantri');
+  var newStudentRows = [];
+  preview.students.forEach(function(item) {
+    if (item.ambiguous) {
+      conflicts.push({ type: 'student', key: item.key, reason: 'Nama santri muncul pada lebih dari satu kombinasi unit/kelas; perlu verifikasi agar tidak salah menggabungkan orang' });
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(studentIds, item.key)) {
+      if (studentIds[item.key] === '__CONFLICT__') conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
+      return;
+    }
+    var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
+    studentIds[item.key] = id;
+    newStudentRows.push({ student_id: id, nama: item.name, unit: item.unit, kelas: item.kelas, status: item.active ? 'aktif' : 'arsip', contexts_json: JSON.stringify(item.contexts), created_at: now, updated_at: now });
+  });
+  if (newStudentRows.length) {
+    var studentHeaders = studentSheet.getRange(1, 1, 1, studentSheet.getLastColumn()).getValues()[0].map(function(h) { return String(h || '').trim(); });
+    var studentValues = newStudentRows.map(function(item) { return studentHeaders.map(function(h) { return item[h] !== undefined ? item[h] : ''; }); });
+    studentSheet.getRange(studentSheet.getLastRow() + 1, 1, studentValues.length, studentHeaders.length).setValues(studentValues);
+  }
+
+  var existingGuruMaps = identityBuildLookupMapsV56(ss);
+  var guruSheet = ss.getSheetByName('MasterGuru');
+  var newGuruRows = [];
+  preview.teachers.forEach(function(item) {
+    if (Object.prototype.hasOwnProperty.call(existingGuruMaps.guruByKey, item.key)) {
+      if (existingGuruMaps.guruByKey[item.key] === '__CONFLICT__') conflicts.push({ type: 'teacher', key: item.key, reason: 'Beberapa guru_id berbeda untuk identitas yang sama' });
+      return;
+    }
+    var id = 'GRU_' + Utilities.getUuid().replace(/-/g, '');
+    existingGuruMaps.guruByKey[item.key] = id;
+    newGuruRows.push([id, item.canonicalName, item.key, JSON.stringify(item.aliases), item.active ? 'aktif' : 'nonaktif', now, now]);
+  });
+  if (newGuruRows.length) guruSheet.getRange(guruSheet.getLastRow() + 1, 1, newGuruRows.length, 7).setValues(newGuruRows);
+
+  var maps = identityBuildLookupMapsV56(ss);
+  var updated = {};
+  function fillIdColumn(sheetName, idHeader, kind) {
+    var sheet = ss.getSheetByName(sheetName);
+    if (!sheet || sheet.getLastRow() < 2) return 0;
+    var values = sheet.getDataRange().getValues();
+    var headers = values[0].map(function(h) { return String(h || '').trim(); });
+    var idIndex = headers.indexOf(idHeader);
+    var nameIndex = headers.indexOf(arguments.length > 3 && arguments[3] ? arguments[3] : (kind === 'student' ? 'child_name' : 'guru'));
+    if (idIndex < 0 || nameIndex < 0) return 0;
+    var unitIndex = headers.indexOf('unit'), classIndex = headers.indexOf('kelas');
+    var output = [], count = 0;
+    for (var i = 1; i < values.length; i++) {
+      var currentId = String(values[i][idIndex] || '').trim();
+      var id = currentId;
+      var name = String(values[i][nameIndex] || '').trim();
+      if (!id && name && kind === 'student') {
+        id = identityResolveStudentIdV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex], maps);
+      } else if (!id && name && kind === 'teacher') {
+        var teacherKey = identityNormalizeTeacherKeyV56(name);
+        id = teacherKey && maps.guruByKey[teacherKey];
+        if (id === '__CONFLICT__') id = '';
+      }
+      if (id && !currentId) count++;
+      output.push([id || currentId]);
+    }
+    if (count) sheet.getRange(2, idIndex + 1, output.length, 1).setValues(output);
+    return count;
+  }
+
+  updated.DataStudent = fillIdColumn('Data', 'student_id', 'student');
+  updated.DataGuru = fillIdColumn('Data', 'guru_id', 'teacher');
+  updated.KeuanganSantri = fillIdColumn('KeuanganSantri', 'student_id', 'student');
+  updated.FotoSantri = fillIdColumn('FotoSantri', 'student_id', 'student');
+  updated.Pencapaian = fillIdColumn('Pencapaian', 'student_id', 'student');
+  updated.AbsensiGuru = fillIdColumn('AbsensiGuru', 'guru_id', 'teacher');
+  updated.RekapGaji = fillIdColumn('RekapGaji', 'guru_id', 'teacher');
+  updated.AkunGuru = fillIdColumn('Akun', 'guru_id', 'teacher', 'Nama_Terkait');
+
+  var akun = ss.getSheetByName('Akun');
+  if (akun && akun.getLastRow() > 1) {
+    var accountData = akun.getDataRange().getValues();
+    var accountHeaders = accountData[0].map(function(h) { return String(h || '').trim(); });
+    var nameCol = accountHeaders.indexOf('Nama_Terkait');
+    var roleCol = accountHeaders.indexOf('Role');
+    var idsCol = accountHeaders.indexOf('student_ids');
+    if (nameCol >= 0 && roleCol >= 0 && idsCol >= 0) {
+      var out = [], changed = 0;
+      for (var a = 1; a < accountData.length; a++) {
+        var current = String(accountData[a][idsCol] || '').trim();
+        var role = String(accountData[a][roleCol] || '').trim().toLowerCase();
+        var ids = [];
+        if (!current && role === 'wali') {
+          String(accountData[a][nameCol] || '').split(',').map(function(n) {
+            var key = securityNormalizeNameV55(n);
+            if (key && maps.studentByName[key] && maps.studentByName[key] !== '__CONFLICT__' && ids.indexOf(maps.studentByName[key]) === -1) ids.push(maps.studentByName[key]);
+          });
+          if (ids.length) changed++;
+          current = ids.join(',');
+        }
+        out.push([current]);
+      }
+      if (changed) akun.getRange(2, idsCol + 1, out.length, 1).setValues(out);
+      updated.AkunWali = changed;
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'APPLIED_FILL_BLANK_IDS',
+    created: { students: newStudentRows.length, teachers: newGuruRows.length },
+    updated: updated,
+    conflicts: conflicts,
+    message: 'ID dibuat dan hanya kolom ID yang kosong diisi. ID lama yang sudah terisi tidak ditimpa.'
+  };
+}
+
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   let akun = ss.getSheetByName('Akun');
   if (!akun) {
     akun = ss.insertSheet('Akun');
     // Tidak membuat akun contoh/default. Akun harus diisi administrator.
-    akun.appendRow(['Username','Password','Role','Nama_Terkait','Nomor_WA']);
+    akun.appendRow(['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
+  } else {
+    // Kolom identitas hanya ditambahkan di ujung; data akun lama tidak ditimpa.
+    initSheet(ss, 'Akun', ['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
   }
-  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id']);
-  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by']);
+  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id']);
+  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by','student_id']);
   initSheet(ss, 'BukuKas', ['record_id','date','jenis','kategori','nominal','keterangan','input_by']);
-  initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji']);
+  initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji','guru_id']);
   initSheet(ss, 'MasterKategori', ['record_id','jenis','kategori','aktif']);
-  initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at']);
-  initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan']);
+  initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at','student_id']);
+  initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan','student_id']);
   initSheet(ss, 'LogAktivitas', ['record_id','timestamp','user','aksi','sheet','detail']);
-  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
+  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','guru_id','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
   initSheet(ss, 'AuditKeuangan', ['record_id','timestamp','user','aksi','sheet','record_id_target','data_lama','data_baru']);
+  initSheet(ss, 'MasterSantri', ['student_id','nama','unit','kelas','status','contexts_json','created_at','updated_at']);
+  initSheet(ss, 'MasterGuru', ['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at']);
 
   const mk = ss.getSheetByName('MasterKategori');
   if (mk && mk.getLastRow() <= 1) {
@@ -233,7 +560,8 @@ function simpanAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('AbsensiGuru');
-  const r = payload.record;
+  const identityMaps = identityBuildLookupMapsV56(ss);
+  const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const today = r.date.split('T')[0];
 
   const rows = sheet.getDataRange().getValues();
@@ -318,7 +646,8 @@ function updateAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('AbsensiGuru');
-  const r = payload.record;
+  const identityMaps = identityBuildLookupMapsV56(ss);
+  const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const targetId = r.record_id || r.__backendId;
 
   if (!targetId) {
@@ -406,6 +735,14 @@ function normalizeAbsensiDateV55(value, timeZone) {
   return Utilities.formatDate(parsed, timeZone || 'Asia/Jakarta', 'yyyy-MM-dd');
 }
 
+// Alias nama hanya untuk guru yang telah dikonfirmasi pengguna sebagai orang yang sama.
+// Nama lain tetap dibandingkan lengkap (termasuk gelar) sampai memiliki guru_id.
+function normalizeTeacherIdentityV55(value) {
+  var normalized = securityNormalizeNameV55(value);
+  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
+  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+}
+
 function getKalenderGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -414,7 +751,7 @@ function getKalenderGuru(payload) {
   if (rows.length <= 1) return { sukses: true, data: [] };
   const h = rows[0];
   const timeZone = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta';
-  const iD = h.indexOf('date'), iG = h.indexOf('guru'), iS = h.indexOf('sesi');
+  const iD = h.indexOf('date'), iG = h.indexOf('guru'), iGId = h.indexOf('guru_id'), iS = h.indexOf('sesi');
   const iP1 = h.indexOf('posisi_1_peran'), iK1 = h.indexOf('posisi_1_kelas'), iT1 = h.indexOf('posisi_1_tarif');
   const iP2 = h.indexOf('posisi_2_peran'), iK2 = h.indexOf('posisi_2_kelas'), iT2 = h.indexOf('posisi_2_tarif');
   const iPu = h.indexOf('pengganti_untuk'), iPp = h.indexOf('pengganti_peran'), iPk = h.indexOf('pengganti_kelas'), iPt = h.indexOf('pengganti_tarif');
@@ -424,10 +761,12 @@ function getKalenderGuru(payload) {
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
+    const rowGuruId = iGId === -1 ? '' : String(rows[i][iGId] || '').trim();
+    const filterGuruId = String(payload.guru_id || '').trim();
+    if (filterGuruId && rowGuruId ? rowGuruId !== filterGuruId : (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF))) continue;
     if (mF && !rd.startsWith(mF)) continue;
     out.push({
-      date: rd, guru: rows[i][iG], sesi: rows[i][iS],
+      date: rd, guru: rows[i][iG], guru_id: iGId === -1 ? '' : rows[i][iGId], sesi: rows[i][iS],
       posisi_1: rows[i][iP1] ? { peran: rows[i][iP1], kelas: rows[i][iK1], tarif: rows[i][iT1] } : null,
       posisi_2: rows[i][iP2] ? { peran: rows[i][iP2], kelas: rows[i][iK2], tarif: rows[i][iT2] } : null,
       pengganti: rows[i][iPu] ? { untuk: rows[i][iPu], peran: rows[i][iPp], kelas: rows[i][iPk], tarif: rows[i][iPt] } : null,
@@ -449,14 +788,16 @@ function getRekapGaji(payload) {
   const iP1 = h.indexOf('posisi_1_peran'), iK1 = h.indexOf('posisi_1_kelas'), iT1 = h.indexOf('posisi_1_tarif');
   const iP2 = h.indexOf('posisi_2_peran'), iK2 = h.indexOf('posisi_2_kelas'), iT2 = h.indexOf('posisi_2_tarif');
   const iPu = h.indexOf('pengganti_untuk'), iPp = h.indexOf('pengganti_peran'), iPk = h.indexOf('pengganti_kelas'), iPt = h.indexOf('pengganti_tarif');
-  const gF = payload.guru || '', sD = payload.startDate || '', eD = payload.endDate || '';
+  const iGId = h.indexOf('guru_id');
+  const gF = payload.guru || '', gId = String(payload.guru_id || '').trim(), sD = payload.startDate || '', eD = payload.endDate || '';
   const perPosisi = {};
   const sesiDetail = [];
   let totalSesi = 0, totalFee = 0;
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
+    const rowGuruId = iGId === -1 ? '' : String(rows[i][iGId] || '').trim();
+    if (gId && rowGuruId ? rowGuruId !== gId : (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF))) continue;
     if (sD && rd < sD) continue;
     if (eD && rd > eD) continue;
     totalSesi++;
@@ -532,17 +873,26 @@ function getAllAppState(payload) {
         rowType.toString().includes('Aturan Poin') || !!isStudentMaster;
       const rowD = (rawD instanceof Date) ? rawD : new Date(rawD);
       if (!fetchAll && !forceAll && !isMaster && rawD && rowD < limitDate) continue;
-      if (isFiltered && fI !== -1 && allowedVals.length > 0) {
+      const hasLinkedStudentIds = filterCol === 'child_name' && String(payload.student_ids || '').trim();
+      if (isFiltered && fI !== -1 && (allowedVals.length > 0 || hasLinkedStudentIds)) {
         const isStudentNameFilter = filterCol === 'child_name';
-        const cv = isStudentNameFilter
-          ? normalizeStudentName(data[i][fI])
-          : (data[i][fI] || '').toString().trim().toLowerCase();
+        const allowedStudentIds = isStudentNameFilter
+          ? String(payload.student_ids || '').split(',').map(function(id) { return id.trim(); }).filter(Boolean)
+          : [];
+        const studentIdIndex = isStudentNameFilter ? h.indexOf('student_id') : -1;
         let match = false;
-        for (let k = 0; k < allowedVals.length; k++) {
-          const allowed = isStudentNameFilter
-            ? normalizeStudentName(allowedVals[k])
-            : String(allowedVals[k] || '').trim().toLowerCase();
-          if (allowed === cv) { match = true; break; }
+        if (isStudentNameFilter && allowedStudentIds.length && studentIdIndex !== -1 && data[i][studentIdIndex]) {
+          match = allowedStudentIds.indexOf(String(data[i][studentIdIndex]).trim()) !== -1;
+        } else {
+          const cv = isStudentNameFilter
+            ? normalizeStudentName(data[i][fI])
+            : (data[i][fI] || '').toString().trim().toLowerCase();
+          for (let k = 0; k < allowedVals.length; k++) {
+            const allowed = isStudentNameFilter
+              ? normalizeStudentName(allowedVals[k])
+              : String(allowedVals[k] || '').trim().toLowerCase();
+            if (allowed === cv) { match = true; break; }
+          }
         }
         if (!match) continue;
       }
@@ -625,9 +975,12 @@ function getAllAppState(payload) {
   } else if (role === 'guru') {
     res.keuSantri = [];
     res.bukuKas = [];
-    const gName = securityNormalizeNameV55(payload.guru || '');
+    const gName = normalizeTeacherIdentityV55(payload.guru || '');
+    const gId = String(payload.guru_id || '').trim();
     res.absensiGuru = fetchSimple('AbsensiGuru').filter(function(a) {
-      return securityNormalizeNameV55(a.guru || '') === gName;
+      var rowId = String(a.guru_id || '').trim();
+      if (gId && rowId) return rowId === gId;
+      return normalizeTeacherIdentityV55(a.guru || '') === gName;
     });
     res.kontakWali = {};
   } else {
@@ -647,6 +1000,7 @@ function saveSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
 
   if (sheetName === 'Data' && record.type === 'Absensi' && record.child_name && record.date) {
     const today = record.date.split('T')[0];
@@ -688,6 +1042,7 @@ function saveBatchData(sheetName, records) {
   if (!records || records.length === 0) return { sukses: false, error: 'Tidak ada data' };
 
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const identityMaps = identityBuildLookupMapsV56(ss);
   const rows = [];
   const results = [];
 
@@ -702,6 +1057,7 @@ function saveBatchData(sheetName, records) {
   }
 
   records.forEach(function(record, idx) {
+    record = identityAttachIdsV56(sheetName, record, identityMaps);
     const errors = validateRecord(sheetName, record);
     if (errors.length > 0) {
       results.push({ ok: false, error: 'VALIDASI', messages: errors, name: record.child_name, index: idx });
@@ -746,6 +1102,7 @@ function updateSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const targetId = record.record_id || record.__backendId;
   const idI = headers.indexOf('record_id');
@@ -959,6 +1316,8 @@ function securityAccountByUsernameV55(username) {
       username: current,
       role: securityNormalizeRoleV55(data[i][iRole]),
       nama_terkait: iName === undefined ? '' : String(data[i][iName] || '').trim(),
+      guru_id: headers.guru_id === undefined ? '' : String(data[i][headers.guru_id] || '').trim(),
+      student_ids: headers.student_ids === undefined ? '' : String(data[i][headers.student_ids] || '').trim(),
       headers: headers,
       sheet: sheet
     };
@@ -1058,11 +1417,9 @@ function securityVerifyPasswordV55(stored, supplied) {
 
 function securityCreateSessionV55(account) {
   var token = Utilities.getUuid();
-  var now = Date.now();
   PropertiesService.getScriptProperties().setProperty('sess_' + token, JSON.stringify({
     username: account.username,
-    created: now,
-    lastSeen: now
+    created: Date.now()
   }));
   return token;
 }
@@ -1086,13 +1443,8 @@ function securityValidateSessionV55(token) {
     return null;
   }
 
-  // Sesi bertahan selama 30 hari sejak aktivitas terakhir.
-  // lastSeen ditulis paling banyak sekali setiap 12 jam untuk mengurangi
-  // operasi PropertiesService, tetapi tetap memperpanjang sesi saat digunakan.
-  var now = Date.now();
-  var ttlSeconds = (typeof SESSION_TTL === 'number' && SESSION_TTL > 0 ? SESSION_TTL : 30 * 24 * 60 * 60);
-  var lastActivity = Number(saved.lastSeen || saved.created);
-  if (!isFinite(lastActivity) || lastActivity <= 0 || now - lastActivity > ttlSeconds * 1000) {
+  var ttlMs = (typeof SESSION_TTL === 'number' && SESSION_TTL > 0 ? SESSION_TTL : 3600) * 1000;
+  if (!saved.created || Date.now() - Number(saved.created) > ttlMs) {
     props.deleteProperty(key);
     return null;
   }
@@ -1104,18 +1456,11 @@ function securityValidateSessionV55(token) {
     props.deleteProperty(key);
     return null;
   }
-
-  if (!saved.lastSeen || now - Number(saved.lastSeen) >= 12 * 60 * 60 * 1000) {
-    saved.lastSeen = now;
-    props.setProperty(key, JSON.stringify(saved));
-  }
-
   return {
     username: account.username,
     role: account.role,
     nama_terkait: account.nama_terkait || '',
-    created: Number(saved.created),
-    lastSeen: Number(saved.lastSeen || saved.created)
+    created: Number(saved.created)
   };
 }
 
@@ -1146,6 +1491,8 @@ function securityLoginV55(username, password) {
     username: account.username,
     role: account.role,
     nama_terkait: account.nama_terkait,
+    guru_id: account.guru_id || '',
+    student_ids: account.student_ids || '',
     token: token
   };
 }
@@ -1186,19 +1533,38 @@ function securityTeacherCanWriteDataV55(record) {
   return !!record && allowedTypes.indexOf(String(record.type || '').trim()) > -1;
 }
 
+function securityNormalizeTeacherIdentityV56(value) {
+  var normalized = securityNormalizeNameV55(value);
+  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
+  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+}
+
+function securityTeacherIdentityMatchesV56(rowGuruId, rowGuruName, session) {
+  var accountId = String(session && session.guru_id || '').trim();
+  var recordId = String(rowGuruId || '').trim();
+  if (accountId && recordId) return accountId === recordId;
+  return securityNormalizeTeacherIdentityV56(rowGuruName) === securityNormalizeTeacherIdentityV56(session && session.nama_terkait);
+}
+
+function securityStudentIdentityMatchesV56(rowStudentId, rowStudentName, record) {
+  var targetId = String(record && record.student_id || '').trim();
+  var savedId = String(rowStudentId || '').trim();
+  if (targetId && savedId) return targetId === savedId;
+  return securityNormalizeNameV55(rowStudentName) === securityNormalizeNameV55(record && record.child_name);
+}
+
 function securityTeacherOwnsClassV55(record, session) {
-  if (!record || !record.unit || !record.kelas || !session.nama_terkait) return false;
+  if (!record || !record.unit || !record.kelas || (!session.nama_terkait && !session.guru_id)) return false;
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
   if (!sheet || sheet.getLastRow() <= 1) return false;
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
-  var iType = headers.type, iGuru = headers.guru, iUnit = headers.unit, iKelas = headers.kelas;
+  var iType = headers.type, iGuru = headers.guru, iGuruId = headers.guru_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iGuru, iUnit, iKelas].some(function (i) { return i === undefined; })) return false;
-  var teacher = securityNormalizeNameV55(session.nama_terkait);
   for (var i = 1; i < rows.length; i++) {
     var type = String(rows[i][iType] || '').trim();
     if (type) continue;
-    if (securityNormalizeNameV55(rows[i][iGuru]) !== teacher) continue;
+    if (!securityTeacherIdentityMatchesV56(iGuruId === undefined ? '' : rows[i][iGuruId], rows[i][iGuru], session)) continue;
     if (String(rows[i][iUnit] || '').trim() !== String(record.unit || '').trim()) continue;
     if (String(rows[i][iKelas] || '').trim() !== String(record.kelas || '').trim()) continue;
     return true;
@@ -1207,11 +1573,11 @@ function securityTeacherOwnsClassV55(record, session) {
 }
 
 function securityTeacherOwnsStudentRecordV55(record, session) {
-  if (!record || !session || !session.nama_terkait) return false;
+  if (!record || !session || (!session.nama_terkait && !session.guru_id)) return false;
   if (String(record.type || '').trim() === 'Absensi' &&
       String(record.attendance_type || '') === 'guru' &&
       !record.child_name) {
-    return securityNormalizeNameV55(record.guru) === securityNormalizeNameV55(session.nama_terkait);
+    return securityTeacherIdentityMatchesV56(record.guru_id, record.guru, session);
   }
   if (!record.child_name || !securityTeacherOwnsClassV55(record, session)) return false;
 
@@ -1219,12 +1585,11 @@ function securityTeacherOwnsStudentRecordV55(record, session) {
   if (!sheet || sheet.getLastRow() <= 1) return false;
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
-  var iType = headers.type, iChild = headers.child_name, iUnit = headers.unit, iKelas = headers.kelas;
+  var iType = headers.type, iChild = headers.child_name, iStudentId = headers.student_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iChild, iUnit, iKelas].some(function (i) { return i === undefined; })) return false;
-  var targetName = securityNormalizeNameV55(record.child_name);
   for (var i = 1; i < rows.length; i++) {
     if (String(rows[i][iType] || '').trim()) continue;
-    if (securityNormalizeNameV55(rows[i][iChild]) !== targetName) continue;
+    if (!securityStudentIdentityMatchesV56(iStudentId === undefined ? '' : rows[i][iStudentId], rows[i][iChild], record)) continue;
     if (String(rows[i][iUnit] || '').trim() !== String(record.unit || '').trim()) continue;
     if (String(rows[i][iKelas] || '').trim() !== String(record.kelas || '').trim()) continue;
     return true;
@@ -1238,12 +1603,11 @@ function securityTeacherAssignedClassesV55(session) {
   if (!sheet || sheet.getLastRow() <= 1) return classes;
   var rows = sheet.getDataRange().getValues();
   var headers = securityHeaderMapV55(rows[0]);
-  var iType = headers.type, iGuru = headers.guru, iUnit = headers.unit, iKelas = headers.kelas;
+  var iType = headers.type, iGuru = headers.guru, iGuruId = headers.guru_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iGuru, iUnit, iKelas].some(function (i) { return i === undefined; })) return classes;
-  var teacher = securityNormalizeNameV55(session.nama_terkait);
   for (var i = 1; i < rows.length; i++) {
     if (String(rows[i][iType] || '').trim()) continue;
-    if (securityNormalizeNameV55(rows[i][iGuru]) !== teacher) continue;
+    if (!securityTeacherIdentityMatchesV56(iGuruId === undefined ? '' : rows[i][iGuruId], rows[i][iGuru], session)) continue;
     var unit = String(rows[i][iUnit] || '').trim();
     var kelas = String(rows[i][iKelas] || '').trim();
     if (unit && kelas) classes[unit + '|' + kelas] = true;
@@ -1253,19 +1617,21 @@ function securityTeacherAssignedClassesV55(session) {
 
 function securityFilterTeacherDataV55(state, session) {
   var assigned = securityTeacherAssignedClassesV55(session);
-  var teacherName = securityNormalizeNameV55(session.nama_terkait);
   var allowedStudents = {};
+  var allowedStudentIds = {};
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName('Data');
   if (sheet && sheet.getLastRow() > 1) {
     var rows = sheet.getDataRange().getValues();
     var headers = securityHeaderMapV55(rows[0]);
-    var iType = headers.type, iChild = headers.child_name, iUnit = headers.unit, iKelas = headers.kelas;
+    var iType = headers.type, iChild = headers.child_name, iStudentId = headers.student_id, iUnit = headers.unit, iKelas = headers.kelas;
     if ([iType, iChild, iUnit, iKelas].every(function (i) { return i !== undefined; })) {
       for (var i = 1; i < rows.length; i++) {
         if (String(rows[i][iType] || '').trim()) continue;
         var classKey = String(rows[i][iUnit] || '').trim() + '|' + String(rows[i][iKelas] || '').trim();
         var child = securityNormalizeNameV55(rows[i][iChild]);
-        if (assigned[classKey] && child) allowedStudents[child] = true;
+        var studentId = iStudentId === undefined ? '' : String(rows[i][iStudentId] || '').trim();
+        if (assigned[classKey] && studentId) allowedStudentIds[studentId] = true;
+        else if (assigned[classKey] && child) allowedStudents[child] = true;
       }
     }
   }
@@ -1273,22 +1639,24 @@ function securityFilterTeacherDataV55(state, session) {
     var type = String(row.type || '').trim();
     if (type.indexOf('Master') === 0 || type === 'Aturan Poin') return true;
     if (type === '' && row.guru) {
-      return securityNormalizeNameV55(row.guru) === teacherName;
+      return securityTeacherIdentityMatchesV56(row.guru_id, row.guru, session);
     }
     if (!row.unit || !row.kelas) return false;
     return !!assigned[String(row.unit).trim() + '|' + String(row.kelas).trim()];
   });
   state.fotoSantri = (state.fotoSantri || []).filter(function (row) {
-    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
+    var id = String(row.student_id || '').trim();
+    return id ? !!allowedStudentIds[id] : !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   state.pencapaian = (state.pencapaian || []).filter(function (row) {
-    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
+    var id = String(row.student_id || '').trim();
+    return id ? !!allowedStudentIds[id] : !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   return state;
 }
 
 function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
-  if (!record || !session || !session.nama_terkait) return false;
+  if (!record || !session || (!session.nama_terkait && !session.guru_id)) return false;
   var targetId = String(record.record_id || record.__backendId || '');
   if (!targetId) return false;
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName(sheetName);
@@ -1302,7 +1670,7 @@ function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
     var saved = {};
     rows[0].forEach(function (h, j) { saved[String(h)] = rows[i][j]; });
     if (sheetName === 'AbsensiGuru') {
-      return securityNormalizeNameV55(saved.guru) === securityNormalizeNameV55(session.nama_terkait);
+      return securityTeacherIdentityMatchesV56(saved.guru_id, saved.guru, session);
     }
     if (String(sheetName) !== 'Data') return false;
     return securityTeacherCanWriteDataV55(saved) &&
@@ -1428,6 +1796,7 @@ function securityPrepareDataRecordV55(sheetName, record, session) {
     if (!securityTeacherCanWriteDataV55(copy)) return null;
     if (copy.type !== 'Absensi') copy.guru = session.nama_terkait || session.username;
     else if (copy.attendance_type === 'guru') copy.guru = session.nama_terkait || session.username;
+    if (session.guru_id) copy.guru_id = session.guru_id;
   }
   if (['KeuanganSantri', 'BukuKas'].indexOf(sheetName) > -1) copy.input_by = session.username;
   return copy;
@@ -1436,6 +1805,7 @@ function securityPrepareDataRecordV55(sheetName, record, session) {
 function securitySafeAppStateV55(payload, session) {
   var role = session.role;
   var children = securityNormalizeChildrenV55(session.nama_terkait);
+  var linkedStudentIds = String(session.student_ids || '').split(',').map(function(id) { return id.trim(); }).filter(Boolean);
   var safePayload = Object.assign({}, payload, {
     role: role,
     names: role === 'wali' ? (children.length ? children : ['__NO_LINKED_STUDENT__']) : [],
@@ -1444,20 +1814,18 @@ function securitySafeAppStateV55(payload, session) {
   var state = getAllAppState(safePayload);
 
   if (role === 'wali') {
-    var allowed = {};
+    var allowed = {}, allowedIds = {};
     children.forEach(function (name) { allowed[name] = true; });
-    state.data = (state.data || []).filter(function (row) {
+    linkedStudentIds.forEach(function (id) { allowedIds[id] = true; });
+    function isLinkedStudent(row) {
+      var id = String(row.student_id || '').trim();
+      if (id && linkedStudentIds.length) return !!allowedIds[id];
       return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
-    state.keuSantri = (state.keuSantri || []).filter(function (row) {
-      return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
-    state.fotoSantri = (state.fotoSantri || []).filter(function (row) {
-      return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
-    state.pencapaian = (state.pencapaian || []).filter(function (row) {
-      return !!allowed[securityNormalizeNameV55(row.child_name)];
-    });
+    }
+    state.data = (state.data || []).filter(isLinkedStudent);
+    state.keuSantri = (state.keuSantri || []).filter(isLinkedStudent);
+    state.fotoSantri = (state.fotoSantri || []).filter(isLinkedStudent);
+    state.pencapaian = (state.pencapaian || []).filter(isLinkedStudent);
     state.bukuKas = [];
     state.absensiGuru = [];
     state.logAktivitas = [];
