@@ -4763,6 +4763,24 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     });
   }
 
+  // Laporkan anomali yang sudah diketahui sebelum menilai kelayakan kelompok.
+  // Dengan demikian baris ganda tetap terlihat sebagai dilewati walaupun
+  // identitas induknya juga ditahan karena konteks lintas lembaga belum disetujui.
+  Object.keys(groups).forEach(function(key) {
+    var group = groups[key];
+    ['Data', 'KeuanganSantri'].forEach(function(source) {
+      group[source].forEach(function(row) {
+        var recordId = clean(row.record_id);
+        var anomalyKey = source + '|' + recordId;
+        if (knownAnomalies[anomalyKey] && knownAnomalies[anomalyKey].studentKey === key) {
+          pushSkippedRecord(source, row, knownAnomalies[anomalyKey].reason);
+        } else if (recordId && duplicateRecordIds[anomalyKey]) {
+          pushSkippedRecord(source, row, 'RECORD_ID_BERULANG');
+        }
+      });
+    });
+  });
+
   Object.keys(groups).sort().forEach(function(key) {
     var group = groups[key];
     if (!group.Data.length) {
@@ -4860,9 +4878,6 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     group.MasterSantri.forEach(function(row) {
       if (clean(row.student_id)) scopedIds.push(clean(row.student_id));
     });
-    group.FotoSantri.concat(group.Pencapaian).forEach(function(row) {
-      if (clean(row.student_id)) scopedIds.push(clean(row.student_id));
-    });
     var uniqueIds = scopedIds.filter(function(id, index, arr) { return arr.indexOf(id) === index; });
     if (uniqueIds.length > 1) {
       skippedGroups.push({ nama: group.name, konteks: observedContexts, alasan: 'LEBIH_DARI_SATU_STUDENT_ID', studentIds: uniqueIds });
@@ -4915,14 +4930,8 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
         pushSkippedRecord('Data', row, 'RECORD_ID_KOSONG');
         return;
       }
-      if (knownAnomalies[knownKey] && knownAnomalies[knownKey].studentKey === key) {
-        pushSkippedRecord('Data', row, knownAnomalies[knownKey].reason);
-        return;
-      }
-      if (duplicateRecordIds[knownKey]) {
-        pushSkippedRecord('Data', row, 'RECORD_ID_BERULANG');
-        return;
-      }
+      if (knownAnomalies[knownKey] && knownAnomalies[knownKey].studentKey === key) return;
+      if (duplicateRecordIds[knownKey]) return;
       eligibleDataRows.push(row.__row);
       if (!clean(row.student_id)) totalDataRowsToUpdate++;
       hasAnySafeRow = true;
@@ -4941,14 +4950,8 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
         pushSkippedRecord('KeuanganSantri', row, 'RECORD_ID_KOSONG');
         return;
       }
-      if (knownAnomalies[knownKey] && knownAnomalies[knownKey].studentKey === key) {
-        pushSkippedRecord('KeuanganSantri', row, knownAnomalies[knownKey].reason);
-        return;
-      }
-      if (duplicateRecordIds[knownKey]) {
-        pushSkippedRecord('KeuanganSantri', row, 'RECORD_ID_BERULANG');
-        return;
-      }
+      if (knownAnomalies[knownKey] && knownAnomalies[knownKey].studentKey === key) return;
+      if (duplicateRecordIds[knownKey]) return;
       eligibleFinanceRows.push(row.__row);
       if (!clean(row.student_id)) totalFinanceRowsToUpdate++;
       hasAnySafeRow = true;
