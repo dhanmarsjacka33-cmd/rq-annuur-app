@@ -23,21 +23,42 @@
     return words.join(' ');
   }
 
+  function contextLabel(context) {
+    const parts = text(context).toLowerCase().split('|');
+    if (parts.length < 2 || !parts[0] || !parts[1]) return '';
+    const unitLabels = { tpq: 'TPQ', tkq: 'TKQ', rtq: 'RTQ', bimbel: 'Bimbel' };
+    const unit = parts[0];
+    const kelas = parts.slice(1).join('|');
+    const unitLabel = unitLabels[unit] || (unit.charAt(0).toUpperCase() + unit.slice(1));
+    const classLabel = kelas.length <= 2
+      ? kelas.toUpperCase()
+      : kelas.charAt(0).toUpperCase() + kelas.slice(1);
+    return unitLabel + ' · ' + classLabel;
+  }
+
   function buildProfiles(dataRows, linkedNames, studentContexts) {
     const rows = Array.isArray(dataRows) ? dataRows : [];
     const allowed = Array.isArray(linkedNames)
       ? new Set(linkedNames.map(normalizeName).filter(Boolean))
       : null;
-    const profilesByKey = new Map();
-    const keysByName = new Map();
     const canonicalContexts = studentContexts && typeof studentContexts === 'object'
       ? studentContexts
       : {};
+    const profilesByKey = new Map();
+    const keysByName = new Map();
 
     rows.forEach(function (row) {
       const name = text(row && row.child_name);
       const type = text(row && row.type);
-      if (!name || type) return;
+      const attendanceType = text(row && row.attendance_type);
+      const attendanceStatus = text(row && row.attendance_status);
+      const unit = text(row && row.unit);
+      const kelas = text(row && row.kelas);
+
+      // Master profil harus benar-benar baris master: type, attendance_type,
+      // dan attendance_status kosong, serta unit dan kelas tersedia.
+      if (!name || type || attendanceType || attendanceStatus || !unit || !kelas) return;
+
       const normalized = normalizeName(name);
       if (!normalized || (allowed && !allowed.has(normalized))) return;
 
@@ -61,16 +82,17 @@
           identityNeedsReview: false
         });
       }
+
       const profile = profilesByKey.get(key);
       profile.masterRows++;
       if (!profile.unit && unit) profile.unit = unit;
       if (!profile.kelas && kelas) profile.kelas = kelas;
-      if (unit && kelas) {
-        const context = unit.toLowerCase() + '|' + kelas.toLowerCase();
-        if (profile.contexts.indexOf(context) === -1) profile.contexts.push(context);
-        const classLabel = [unit, kelas].join(' · ');
-        if (profile.classes.indexOf(classLabel) === -1) profile.classes.push(classLabel);
-      }
+
+      const context = unit.toLowerCase() + '|' + kelas.toLowerCase();
+      if (profile.contexts.indexOf(context) === -1) profile.contexts.push(context);
+      const classLabel = [unit, kelas].join(' · ');
+      if (profile.classes.indexOf(classLabel) === -1) profile.classes.push(classLabel);
+
       if (!keysByName.has(normalized)) keysByName.set(normalized, new Set());
       keysByName.get(normalized).add(key);
     });
@@ -81,10 +103,11 @@
       linkedNames.forEach(function (linked) {
         const normalized = normalizeName(linked);
         if (!normalized) return;
-        const hasProfile = Array.from(profilesByKey.values()).some(function (p) {
-          return p.normalizedName === normalized;
+        const hasProfile = Array.from(profilesByKey.values()).some(function (profile) {
+          return profile.normalizedName === normalized;
         });
         if (hasProfile) return;
+
         const key = 'LEGACY:' + normalized + '||';
         profilesByKey.set(key, {
           key: key,
@@ -107,8 +130,8 @@
 
     const profiles = Array.from(profilesByKey.values());
     profiles.forEach(function (profile) {
-      // contexts_json pada MasterSantri adalah sumber cakupan resmi identitas.
-      // Ini penting ketika satu konteks belum memiliki baris master di Data.
+      // contexts_json di MasterSantri adalah sumber resmi seluruh konteks.
+      // Konteks tidak selalu memiliki baris master pada sheet Data.
       const savedContexts = profile.student_id && Array.isArray(canonicalContexts[profile.student_id])
         ? canonicalContexts[profile.student_id]
         : [];
@@ -116,16 +139,8 @@
         const context = text(value).toLowerCase();
         if (!context || context.indexOf('|') < 1) return;
         if (profile.contexts.indexOf(context) === -1) profile.contexts.push(context);
-        const parts = context.split('|');
-        const unit = parts[0];
-        const kelas = parts.slice(1).join('|');
-        const unitLabels = { tpq: 'TPQ', tkq: 'TKQ', rtq: 'RTQ', bimbel: 'Bimbel' };
-        const unitLabel = unitLabels[unit] || (unit.charAt(0).toUpperCase() + unit.slice(1));
-        const classLabel = kelas.length <= 2
-          ? kelas.toUpperCase()
-          : kelas.charAt(0).toUpperCase() + kelas.slice(1);
-        const label = unitLabel + ' · ' + classLabel;
-        if (profile.classes.indexOf(label) === -1) profile.classes.push(label);
+        const label = contextLabel(context);
+        if (label && profile.classes.indexOf(label) === -1) profile.classes.push(label);
       });
       profile.multiContext = profile.contexts.length > 1;
 
@@ -153,8 +168,9 @@
     const rowId = text(row.student_id);
     if (profileId && rowId) return profileId === rowId;
     if (rowId && !profileId) return false;
+
     // Identitas lintas konteks wajib memakai ID yang sama pada setiap catatan.
-    // Jangan menarik transaksi/foto lama hanya karena nama dan salah satu konteks cocok.
+    // Ini mencegah transaksi/foto lama tertaut hanya karena nama cocok.
     if (profileId && profile.multiContext) return false;
     if (profile.legacyLinkAmbiguous || profile.identityNeedsReview) return false;
     if (normalizeName(row.child_name) !== profile.normalizedName) return false;
@@ -164,8 +180,8 @@
     if (profile.unit && rowUnit && rowUnit !== profile.unit) return false;
     if (profile.kelas && rowClass && rowClass !== profile.kelas) return false;
 
-    // Photos and achievements do not carry unit/class in the current schema.
-    // They can only be linked by name when that name is unambiguous.
+    // Foto/pencapaian tanpa konteks hanya dapat ditautkan berdasarkan nama
+    // bila profil satu-konteks dan tidak ambigu.
     if (allowNameOnly && (!rowUnit && !rowClass)) return !profile.identityNeedsReview;
     return true;
   }
