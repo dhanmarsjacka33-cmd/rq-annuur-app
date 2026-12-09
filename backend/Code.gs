@@ -5323,3 +5323,185 @@ function jalankanLaporanKelompokDilewatiSantriV60() {
   Logger.log('LAPORAN_KELOMPOK_DILEWATI_V60: ' + JSON.stringify(hasil));
   return hasil;
 }
+
+/**
+ * READ ONLY V61:
+ * Periksa baris master berulang di Data untuk Adiba, Arthiara, dan Septian.
+ * Tidak mengubah atau menghapus baris apa pun.
+ */
+function auditDetailMasterDataBerulangV61() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var dataSheet = ss.getSheetByName('Data');
+  var masterSheet = ss.getSheetByName('MasterSantri');
+  if (!dataSheet || !masterSheet) {
+    return {
+      ok: false,
+      mode: 'READ_ONLY_DUPLICATE_MASTER_DETAIL_V61',
+      spreadsheetDiubah: false,
+      blockers: ['SHEET_DATA_ATAU_MASTERSANTRI_TIDAK_DITEMUKAN']
+    };
+  }
+
+  function clean(value) {
+    if (value === null || value === undefined) return '';
+    if (value instanceof Date) return value.toISOString();
+    return String(value).trim();
+  }
+  function getContext(row, headers) {
+    var unit = clean(row[headers.indexOf('unit')]).toLowerCase();
+    var kelas = clean(row[headers.indexOf('kelas')]).toLowerCase();
+    return unit && kelas ? unit + '|' + kelas : '';
+  }
+  function isMasterRow(row, headers) {
+    return !clean(row[headers.indexOf('type')]) &&
+      !clean(row[headers.indexOf('attendance_type')]) &&
+      !clean(row[headers.indexOf('attendance_status')]) &&
+      !!clean(row[headers.indexOf('unit')]) &&
+      !!clean(row[headers.indexOf('kelas')]);
+  }
+  function idKey(value) {
+    return clean(value);
+  }
+
+  var dataValues = dataSheet.getDataRange().getValues();
+  var masterValues = masterSheet.getDataRange().getValues();
+  var dataHeaders = dataValues.length ? dataValues[0].map(clean) : [];
+  var masterHeaders = masterValues.length ? masterValues[0].map(clean) : [];
+  var requiredData = ['record_id', 'child_name', 'unit', 'kelas', 'type', 'attendance_type', 'attendance_status', 'student_id'];
+  var requiredMaster = ['student_id', 'nama', 'unit', 'kelas', 'contexts_json'];
+  var blockers = [];
+  requiredData.forEach(function(key) {
+    if (dataHeaders.indexOf(key) === -1) blockers.push('DATA_KOLOM_HILANG_' + key);
+  });
+  requiredMaster.forEach(function(key) {
+    if (masterHeaders.indexOf(key) === -1) blockers.push('MASTERSANTRI_KOLOM_HILANG_' + key);
+  });
+  if (blockers.length) {
+    return {
+      ok: false,
+      mode: 'READ_ONLY_DUPLICATE_MASTER_DETAIL_V61',
+      spreadsheetDiubah: false,
+      blockers: blockers
+    };
+  }
+
+  var targets = [
+    { nama: 'ADIBA SABRINA GHANIA', konteks: 'bimbel|calistung' },
+    { nama: 'ARTHIARA NADEERA AURA RIZKY', konteks: 'tpq|c' },
+    { nama: 'SEPTIAN SUGIHARTO', konteks: 'tpq|a' }
+  ];
+
+  var dataNameIndex = dataHeaders.indexOf('child_name');
+  var dataIdIndex = dataHeaders.indexOf('student_id');
+  var recordIndex = dataHeaders.indexOf('record_id');
+  var typeIndex = dataHeaders.indexOf('type');
+  var attTypeIndex = dataHeaders.indexOf('attendance_type');
+  var attStatusIndex = dataHeaders.indexOf('attendance_status');
+  var unitIndex = dataHeaders.indexOf('unit');
+  var classIndex = dataHeaders.indexOf('kelas');
+  var masterNameIndex = masterHeaders.indexOf('nama');
+  var masterIdIndex = masterHeaders.indexOf('student_id');
+  var registryUnitIndex = masterHeaders.indexOf('unit');
+  var registryClassIndex = masterHeaders.indexOf('kelas');
+  var registryContextsIndex = masterHeaders.indexOf('contexts_json');
+
+  var identityKeyByName = Object.create(null);
+  targets.forEach(function(target) {
+    identityKeyByName[target.nama] = identityNormalizeStudentKeyV56(target.nama, '', '');
+  });
+
+  var reports = targets.map(function(target) {
+    var targetKey = identityKeyByName[target.nama];
+    var matchingData = [];
+    var matchingMasters = [];
+    for (var i = 1; i < dataValues.length; i++) {
+      var row = dataValues[i];
+      if (identityNormalizeStudentKeyV56(row[dataNameIndex], '', '') !== targetKey) continue;
+      if (getContext(row, dataHeaders) !== target.konteks) continue;
+      matchingData.push({ rowNumber: i + 1, values: row });
+      if (isMasterRow(row, dataHeaders)) {
+        matchingMasters.push({ rowNumber: i + 1, values: row });
+      }
+    }
+
+    var registryRows = [];
+    for (var j = 1; j < masterValues.length; j++) {
+      var registryRow = masterValues[j];
+      if (identityNormalizeStudentKeyV56(registryRow[masterNameIndex], '', '') !== targetKey) continue;
+      registryRows.push({
+        rowNumber: j + 1,
+        studentIdTerisi: !!idKey(registryRow[masterIdIndex]),
+        unit: clean(registryRow[registryUnitIndex]),
+        kelas: clean(registryRow[registryClassIndex]),
+        contextsJson: clean(registryRow[registryContextsIndex])
+      });
+    }
+
+    var businessHeaders = dataHeaders.filter(function(header) {
+      return header && ['record_id', 'student_id', 'created_at', 'updated_at', 'timestamp'].indexOf(header) === -1;
+    });
+    var businessSignatures = matchingMasters.map(function(item) {
+      return JSON.stringify(businessHeaders.map(function(header) {
+        return clean(item.values[dataHeaders.indexOf(header)]);
+      }));
+    });
+    var idsInScope = [];
+    matchingMasters.forEach(function(item) {
+      var id = idKey(item.values[dataIdIndex]);
+      if (id && idsInScope.indexOf(id) === -1) idsInScope.push(id);
+    });
+    registryRows.forEach(function(item) {
+      // Only compare whether registry has an ID; the opaque ID itself is not printed.
+      if (item.studentIdTerisi) idsInScope.push('REGISTRY_ID_PRESENT');
+    });
+    var masterDetails = matchingMasters.map(function(item) {
+      var row = item.values;
+      return {
+        barisData: item.rowNumber,
+        recordId: clean(row[recordIndex]),
+        studentIdTerisi: !!idKey(row[dataIdIndex]),
+        jenis: clean(row[typeIndex]),
+        attendanceType: clean(row[attTypeIndex]),
+        attendanceStatus: clean(row[attStatusIndex]),
+        unit: clean(row[unitIndex]),
+        kelas: clean(row[classIndex])
+      };
+    });
+    var groupedRows = Object.create(null);
+    matchingData.forEach(function(item) {
+      var row = item.values;
+      var label = isMasterRow(row, dataHeaders)
+        ? 'MASTER'
+        : [clean(row[typeIndex]), clean(row[attTypeIndex]), clean(row[attStatusIndex])].filter(Boolean).join('/') || 'LAINNYA';
+      groupedRows[label] = (groupedRows[label] || 0) + 1;
+    });
+
+    return {
+      nama: target.nama,
+      konteks: target.konteks,
+      totalBarisDataDalamKonteks: matchingData.length,
+      jumlahBarisMasterData: matchingMasters.length,
+      jumlahStudentIdUnikPadaBarisMaster: idsInScope.filter(function(value) { return value !== 'REGISTRY_ID_PRESENT'; }).length,
+      masterDataPunyaIsiYangSamaSelainIdDanWaktu: businessSignatures.length > 1 &&
+        businessSignatures.every(function(value) { return value === businessSignatures[0]; }),
+      barisMaster: masterDetails,
+      masterSantriRegistry: registryRows,
+      ringkasanJenisBaris: groupedRows
+    };
+  });
+
+  return {
+    ok: true,
+    mode: 'READ_ONLY_DUPLICATE_MASTER_DETAIL_V61',
+    spreadsheetDiubah: false,
+    jumlahKasusDiperiksa: reports.length,
+    kasus: reports,
+    catatan: 'Hanya membaca Data dan MasterSantri. Tidak menampilkan nilai student_id, tidak mengubah, menghapus, atau menggabungkan baris.'
+  };
+}
+
+function jalankanAuditDetailMasterDataBerulangV61() {
+  var hasil = auditDetailMasterDataBerulangV61();
+  Logger.log('DETAIL_MASTER_DATA_BERULANG_V61: ' + JSON.stringify(hasil));
+  return hasil;
+}
