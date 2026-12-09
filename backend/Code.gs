@@ -299,7 +299,7 @@ function auditDetailBarisMasterSantriV56() {
       rincianBaris: rows
     };
   });
-  Logger.log(JSON.stringify(result, null, 2));
+  Logger.log(ringkas === true ? JSON.stringify(result) : JSON.stringify(result, null, 2));
   return result;
 }
 
@@ -3625,7 +3625,7 @@ function secureHandleRequestV55(e, method) {
  * Jalankan: auditInventarisIdentitasSantriV57()
  * Halaman berikutnya: auditInventarisIdentitasSantriV57(nextOffset, 15)
  */
-function auditInventarisIdentitasSantriV57(offset, limit) {
+function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
   var start = Math.max(0, Math.floor(Number(offset) || 0));
   var pageSize = Math.min(20, Math.max(1, Math.floor(Number(limit) || 15)));
   var ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -3715,6 +3715,7 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
         jumlahBaris: 0,
         jumlahBarisMasterData: 0,
         sumber: Object.create(null),
+        namaTersimpan: Object.create(null),
         terdaftarDalamContextsJson: false
       };
     }
@@ -3768,6 +3769,13 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     var hasContext = !!unit && !!kelas;
     if (!hasContext) perSheet[source].barisTanpaKonteks++;
     addContext(group, unit, kelas, source, !!isMasterData);
+    if (unit && kelas) {
+      var contextKeyForName = unit.toLowerCase() + '|' + kelas.toLowerCase();
+      var contextForName = group.contexts[contextKeyForName];
+      if (contextForName && !contextForName.namaTersimpan[name]) {
+        contextForName.namaTersimpan[name] = true;
+      }
+    }
 
     if (source === 'Data') {
       if (isMasterData) group.masterDataRows++;
@@ -3832,15 +3840,29 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
 
   var allGroups = Object.keys(groups).map(function(key) {
     var group = groups[key];
-    var contexts = keys(group.contexts).map(function(contextKey) {
+    var contextKeys = keys(group.contexts);
+    var contexts = contextKeys.map(function(contextKey) {
       var context = group.contexts[contextKey];
       return {
         konteks: context.unit + '|' + context.kelas,
+        unit: context.unit,
+        kelas: context.kelas,
+        namaTersimpan: keys(context.namaTersimpan),
         jumlahBaris: context.jumlahBaris,
         jumlahBarisMasterData: context.jumlahBarisMasterData,
-        sumber: context.sumber
+        sumber: context.sumber,
+        terdaftarDalamContextsJson: context.terdaftarDalamContextsJson
       };
     });
+    var commonExactNames = [];
+    if (contexts.length > 1 && contexts.every(function(context) { return context.namaTersimpan.length > 0; })) {
+      commonExactNames = contexts[0].namaTersimpan.filter(function(candidate) {
+        return contexts.every(function(context) { return context.namaTersimpan.indexOf(candidate) !== -1; });
+      });
+    }
+    var unitSet = Object.create(null);
+    contexts.forEach(function(context) { unitSet[context.unit.toLowerCase()] = true; });
+    var distinctUnitCount = Object.keys(unitSet).length;
     var ids = keys(group.allStudentIds);
     var idsBySource = {};
     Object.keys(group.idsBySource).forEach(function(source) {
@@ -3855,10 +3877,34 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     else if (group.masterDataRows > 1) status = 'BELUM_ADA_ID_MASTER_BERULANG_PERLU_VERIFIKASI';
     else status = 'BELUM_ADA_ID_KANDIDAT_MASTER_TUNGGAL';
 
+    var rekomendasiPengelompokan = 'SATU_KONTEKS_ATAU_BELUM_CUKUP_BUKTI';
+    if (ids.length > 1) rekomendasiPengelompokan = 'JANGAN_GABUNG_KONFLIK_STUDENT_ID';
+    else if (contexts.length > 1 && distinctUnitCount > 1 && commonExactNames.length > 0) {
+      rekomendasiPengelompokan = 'KEMUNGKINAN_BESAR_SATU_ANAK_NAMA_PERSIS_LINTAS_LEMBAGA';
+    } else if (contexts.length > 1 && distinctUnitCount > 1) {
+      rekomendasiPengelompokan = 'NAMA_COCOK_SETELAH_NORMALISASI_VARIASI_PERLU_DILIHAT';
+    } else if (contexts.length > 1) {
+      rekomendasiPengelompokan = 'MULTI_KELAS_PERLU_DITINJAU';
+    }
+
+    var konfirmasiPengguna = [];
+    var confirmedByUser = {
+      'abyan reyno safaraz': ['paudqu|b', 'tkq|b'],
+      'adhinata prasetya azhari': ['paudqu|b', 'tkq|b']
+    };
+    var confirmedContexts = confirmedByUser[group.key] || [];
+    if (confirmedContexts.length && confirmedContexts.every(function(ctx) {
+      return contextKeys.indexOf(ctx) !== -1;
+    })) konfirmasiPengguna = confirmedContexts.slice();
+
     return {
       nama: group.nama,
       variasiNama: group.variasiNama,
       statusAudit: status,
+      rekomendasiPengelompokan: rekomendasiPengelompokan,
+      namaPersisSamaPadaSemuaKonteks: commonExactNames,
+      jumlahLembagaBerbeda: distinctUnitCount,
+      konfirmasiKonteksOlehPengguna: konfirmasiPengguna,
       jumlahStudentIdUnik: ids.length,
       studentIds: ids,
       studentIdsPerSheet: idsBySource,
@@ -3887,6 +3933,9 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     kandidatNamaNormalisasi: allGroups.length,
     kandidatDenganBarisMasterData: allGroups.filter(function(g) { return g.jumlahBarisMasterData > 0; }).length,
     kandidatLintasKonteks: allGroups.filter(function(g) { return g.jumlahKonteks > 1; }).length,
+    kandidatNamaPersisSamaLintasLembaga: allGroups.filter(function(g) { return g.rekomendasiPengelompokan === 'KEMUNGKINAN_BESAR_SATU_ANAK_NAMA_PERSIS_LINTAS_LEMBAGA'; }).length,
+    kandidatVariasiNamaLintasLembaga: allGroups.filter(function(g) { return g.rekomendasiPengelompokan === 'NAMA_COCOK_SETELAH_NORMALISASI_VARIASI_PERLU_DILIHAT'; }).length,
+    kandidatSudahDikonfirmasiPengguna: allGroups.filter(function(g) { return g.konfirmasiKonteksOlehPengguna && g.konfirmasiKonteksOlehPengguna.length > 0; }).length,
     kandidatSudahMemilikiId: allGroups.filter(function(g) { return g.statusAudit === 'SUDAH_MEMILIKI_STUDENT_ID'; }).length,
     kandidatIdHanyaDiRiwayatTanpaMasterSantri: allGroups.filter(function(g) { return g.statusAudit === 'ADA_ID_DI_RIWAYAT_TAPI_MASTER_SANTRI_BELUM_ADA'; }).length,
     kandidatKonflikId: allGroups.filter(function(g) { return g.statusAudit === 'KONFLIK_LEBIH_DARI_SATU_STUDENT_ID'; }).length,
@@ -3906,6 +3955,27 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
 
   var page = allGroups.slice(start, start + pageSize);
   var nextOffset = start + page.length < allGroups.length ? start + page.length : null;
+  var dataOutput = ringkas === true ? page.map(function(item) {
+    return {
+      nama: item.nama,
+      variasiNama: item.variasiNama,
+      statusAudit: item.statusAudit,
+      rekomendasiPengelompokan: item.rekomendasiPengelompokan,
+      namaPersisSamaPadaSemuaKonteks: item.namaPersisSamaPadaSemuaKonteks,
+      jumlahLembagaBerbeda: item.jumlahLembagaBerbeda,
+      konfirmasiKonteksOlehPengguna: item.konfirmasiKonteksOlehPengguna,
+      studentIds: item.studentIds,
+      jumlahKonteks: item.jumlahKonteks,
+      konteks: item.konteks,
+      jumlahBarisMasterData: item.jumlahBarisMasterData,
+      jumlahBarisMasterSantri: item.jumlahBarisMasterSantri,
+      jumlahBarisAbsensiData: item.jumlahBarisAbsensiData,
+      jumlahBarisRiwayatData: item.jumlahBarisRiwayatData,
+      jumlahBarisTanpaKonteks: item.jumlahBarisTanpaKonteks,
+      jumlahRecordIdUnik: item.jumlahRecordIdUnik,
+      jumlahBarisPerSumber: item.jumlahBarisPerSumber
+    };
+  }) : page;
   var result = {
     ok: true,
     mode: 'READ_ONLY_STUDENT_IDENTITY_INVENTORY_V57',
@@ -3926,7 +3996,7 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     jumlahDitampilkan: page.length,
     nextOffset: nextOffset,
     totalKandidat: allGroups.length,
-    data: page
+    data: dataOutput
   };
 
   Logger.log(JSON.stringify(result, null, 2));
