@@ -22,3 +22,21 @@ test('ruang kerja hanya ditampilkan untuk akun Guru', () => {
   assert.match(app, /teacher-workspace/);
   assert.match(app, /if \(role === 'guru'\)[\s\S]*?teacher-workspace/);
 });
+
+
+test('daftar absensi disegarkan setelah payload tiba saat layar absensi terbuka', () => {
+  const handler = app.slice(app.indexOf('const handler = {'), app.indexOf('// Sinkronisasi khusus iuran'));
+  assert.match(handler, /dataReady = true;[\\s\\S]*?const absenScreen = document\\.getElementById\\('absen-screen'\\);[\\s\\S]*?classList\\.contains\\('active'\\)[\\s\\S]*?updateAbsenLists\\(\\)/);
+});
+
+test('daftar absensi hanya mengambil master santri dan mengabaikan baris absensi legacy', () => {
+  const start = app.indexOf('function updateAbsenLists()');
+  const end = app.indexOf("document.getElementById('absen-save')", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const list = app.slice(start, end);
+  assert.match(list, /attendance_type/);
+  assert.match(list, /attendance_status/);
+  assert.match(list, /String\\(r\\.unit \\|\\| ''\\)\\.trim\\(\\)/);
+  assert.match(list, /String\\(r\\.kelas \\|\\| ''\\)\\.trim\\(\\)/);
+});
