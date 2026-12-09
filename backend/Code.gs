@@ -1203,6 +1203,10 @@ function auditPemetaanManualAdibaV56() {
 
   var existingMasterContextsOutsideApproval = [];
   sameNameMasterRows.forEach(function(row) {
+    var baseContext = contextKey(row);
+    if (baseContext !== '|' && !allowed[baseContext] && existingMasterContextsOutsideApproval.indexOf(baseContext) === -1) {
+      existingMasterContextsOutsideApproval.push(baseContext);
+    }
     try {
       var savedContexts = JSON.parse(String(row.contexts_json || '[]'));
       if (Array.isArray(savedContexts)) savedContexts.forEach(function(value) {
@@ -1283,9 +1287,15 @@ function auditPemetaanManualAdibaV56() {
       return;
     }
     var headers = item.sheet.getRange(1, 1, 1, item.sheet.getLastColumn()).getValues()[0].map(clean);
-    if (headers.indexOf('student_id') < 0) conflicts.push({
-      kode: 'KOLOM_STUDENT_ID_TIDAK_DITEMUKAN',
-      sheet: item.name
+    var requiredHeaders = item.name === 'MasterSantri'
+      ? ['student_id', 'nama', 'unit', 'kelas', 'contexts_json']
+      : ['student_id', 'child_name', 'unit', 'kelas'];
+    requiredHeaders.forEach(function(header) {
+      if (headers.indexOf(header) < 0) conflicts.push({
+        kode: 'KOLOM_WAJIB_TIDAK_DITEMUKAN',
+        sheet: item.name,
+        kolom: header
+      });
     });
   });
 
@@ -1644,7 +1654,10 @@ function auditPemetaanManualSeptianV56() {
     };
   });
   var ids = unique(scopedData.map(function(row) { return row.student_id; })
-    .concat(sameNameMasterRows.map(function(row) { return row.student_id; })));
+    .concat(sameNameMasterRows.map(function(row) { return row.student_id; }))
+    .concat(sameNamePhotos.map(function(row) { return row.student_id; }))
+    .concat(sameNameAchievements.map(function(row) { return row.student_id; })));
+  var financeIdsTidakDitautkan = unique(sameNameFinance.map(function(row) { return row.student_id; }));
   var conflicts = [];
 
   if (outsideData.length) conflicts.push({
@@ -1671,9 +1684,16 @@ function auditPemetaanManualSeptianV56() {
   });
   if (ids.length > 1) conflicts.push({
     kode: 'STUDENT_ID_BERBEDA',
-    pesan: 'Ditemukan lebih dari satu student_id pada Data/master yang disetujui.',
+    pesan: 'Ditemukan lebih dari satu student_id pada Data/master/foto/pencapaian bernama sama.',
     studentIds: ids
   });
+  if (financeIdsTidakDitautkan.length && (ids.length !== 1 || financeIdsTidakDitautkan.some(function(id) { return id !== ids[0]; }))) {
+    conflicts.push({
+      kode: 'STUDENT_ID_KEUANGAN_TANPA_KONTEKS',
+      pesan: 'Transaksi keuangan tanpa unit/kelas sudah memiliki student_id yang tidak dapat dipastikan keterkaitannya. Tidak ditautkan otomatis.',
+      studentIdsKeuangan: financeIdsTidakDitautkan
+    });
+  }
 
   var dataSheet = ss.getSheetByName('Data');
   var masterSheet = ss.getSheetByName('MasterSantri');
@@ -1686,9 +1706,15 @@ function auditPemetaanManualSeptianV56() {
       return;
     }
     var headers = item.sheet.getRange(1, 1, 1, item.sheet.getLastColumn()).getValues()[0].map(clean);
-    if (headers.indexOf('student_id') < 0) conflicts.push({
-      kode: 'KOLOM_STUDENT_ID_TIDAK_DITEMUKAN',
-      sheet: item.name
+    var requiredHeaders = item.name === 'MasterSantri'
+      ? ['student_id', 'nama', 'unit', 'kelas', 'contexts_json']
+      : ['student_id', 'child_name', 'unit', 'kelas'];
+    requiredHeaders.forEach(function(header) {
+      if (headers.indexOf(header) < 0) conflicts.push({
+        kode: 'KOLOM_WAJIB_TIDAK_DITEMUKAN',
+        sheet: item.name,
+        kolom: header
+      });
     });
   });
 
@@ -1738,8 +1764,10 @@ function auditPemetaanManualSeptianV56() {
     }),
     masterPerKonteks: masterPerContext,
     barisDataPerKonteksDisetujui: countsByContext(scopedData),
+    jumlahBarisDataDiLuarKonteksDisetujui: outsideData.length,
     jumlahTransaksiKeuanganBernamaSamaTidakDitautkan: sameNameFinance.length,
     keuanganPerKonteks: countsByContext(sameNameFinance),
+    studentIdsKeuanganTidakDitautkan: financeIdsTidakDitautkan,
     jumlahFotoBernamaSamaTidakDiubah: sameNamePhotos.length,
     jumlahPencapaianBernamaSamaTidakDiubah: sameNameAchievements.length,
     jumlahBarisMasterSantriBernamaSama: sameNameMasterRows.length,
