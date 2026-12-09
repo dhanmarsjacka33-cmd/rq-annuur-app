@@ -58,24 +58,327 @@ function normalizeStudentName(value) {
   }).join(' ');
 }
 
+// ============================================================
+// IDENTITAS TETAP SANTRI & GURU — V56
+// Tahap awal: siapkan skema dan audit migrasi yang READ-ONLY.
+// Tidak membuat ID atau mengubah baris lama sampai migrasi disetujui.
+// ============================================================
+
+// student_id tidak bergantung pada kelas/unit karena santri bisa pindah kelas.
+// Nama yang sama di beberapa konteks ditandai ambigu dan tidak dimigrasikan otomatis.
+function identityNormalizeStudentKeyV56(name, unit, kelas) {
+  return securityNormalizeNameV55(name);
+}
+
+// Gelar hanya diabaikan untuk alias Sifa Fauziah yang sudah dikonfirmasi
+// pengguna sebagai satu orang. Nama lain tetap mempertahankan gelarnya.
+function identityNormalizeTeacherKeyV56(name) {
+  var raw = String(name || '').trim();
+  var baseRaw = raw;
+  var degreeSuffix = /[,\s]+(S\.?Pd\.?|S\.?Ag\.?|M\.?Pd\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?|M\.?Hum\.?)\s*$/i;
+  while (degreeSuffix.test(baseRaw)) baseRaw = baseRaw.replace(degreeSuffix, '');
+  var base = securityNormalizeNameV55(baseRaw);
+  if (base === 'sifa fauziah') return 'sifa fauziah';
+  return securityNormalizeNameV55(raw);
+}
+
+function identityReadRowsV56(ss, sheetName) {
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return String(h || '').trim(); });
+  return values.slice(1).map(function(row, index) {
+    var obj = { __row: index + 2 };
+    headers.forEach(function(h, i) { obj[h] = row[i]; });
+    return obj;
+  });
+}
+
+function identityBuildLookupMapsV56(ss) {
+  var studentByKey = {}, studentByName = {}, guruByKey = {};
+  identityReadRowsV56(ss, 'MasterSantri').forEach(function(r) {
+    var id = String(r.student_id || '').trim();
+    if (!id) return;
+    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+    if (key) {
+      if (Object.prototype.hasOwnProperty.call(studentByKey, key) && studentByKey[key] !== id) studentByKey[key] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(studentByKey, key)) studentByKey[key] = id;
+    }
+    var nameKey = securityNormalizeNameV55(r.nama);
+    if (nameKey) {
+      if (Object.prototype.hasOwnProperty.call(studentByName, nameKey) && studentByName[nameKey] !== id) studentByName[nameKey] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(studentByName, nameKey)) studentByName[nameKey] = id;
+    }
+  });
+  identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
+    var id = String(r.guru_id || '').trim();
+    if (!id) return;
+    var keys = [String(r.nama_kunci || '').trim(), identityNormalizeTeacherKeyV56(r.nama)];
+    try {
+      var aliases = JSON.parse(String(r.alias_json || '[]'));
+      if (Array.isArray(aliases)) aliases.forEach(function(alias) { keys.push(identityNormalizeTeacherKeyV56(alias)); });
+    } catch (err) {}
+    keys.filter(Boolean).forEach(function(key) {
+      if (Object.prototype.hasOwnProperty.call(guruByKey, key) && guruByKey[key] !== id) guruByKey[key] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(guruByKey, key)) guruByKey[key] = id;
+    });
+  });
+  return { studentByKey: studentByKey, studentByName: studentByName, guruByKey: guruByKey };
+}
+
+function identityAttachIdsV56(sheetName, record, maps) {
+  var copy = Object.assign({}, record || {});
+  maps = maps || { studentByKey: {}, studentByName: {}, guruByKey: {} };
+  if (!copy.student_id && copy.child_name) {
+    var exactStudent = identityNormalizeStudentKeyV56(copy.child_name, copy.unit, copy.kelas);
+    var studentId = exactStudent && maps.studentByKey[exactStudent];
+    if (studentId === '__CONFLICT__') studentId = '';
+    if (!studentId) {
+      var nameKey = securityNormalizeNameV55(copy.child_name);
+      studentId = nameKey && maps.studentByName[nameKey];
+      if (studentId === '__CONFLICT__') studentId = '';
+    }
+    if (studentId) copy.student_id = studentId;
+  }
+  if (!copy.guru_id && copy.guru) {
+    var teacherKey = identityNormalizeTeacherKeyV56(copy.guru);
+    if (teacherKey && maps.guruByKey[teacherKey] && maps.guruByKey[teacherKey] !== '__CONFLICT__') copy.guru_id = maps.guruByKey[teacherKey];
+  }
+  return copy;
+}
+
+// Audit ini hanya membaca Spreadsheet. Jalankan dari Apps Script Editor
+// setelah backend V56 dipasang; tidak membuat sheet, ID, atau mengubah data.
+function previewIdentityMigrationV56() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var dataRows = identityReadRowsV56(ss, 'Data');
+  var attendanceRows = identityReadRowsV56(ss, 'AbsensiGuru');
+  var financeRows = identityReadRowsV56(ss, 'KeuanganSantri');
+  var photoRows = identityReadRowsV56(ss, 'FotoSantri');
+  var achievementRows = identityReadRowsV56(ss, 'Pencapaian');
+  var accountRows = identityReadRowsV56(ss, 'Akun');
+  var salaryRows = identityReadRowsV56(ss, 'RekapGaji');
+
+  var students = {};
+  function addStudent(row, source) {
+    var name = String(row.child_name || '').trim();
+    var unit = String(row.unit || '').trim();
+    var kelas = String(row.kelas || '').trim();
+    if (!name || !unit || !kelas) return;
+    var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, active: false, ambiguous: false };
+    var contextKey = unit.toLowerCase() + '|' + kelas.toLowerCase();
+    if (students[key].contexts.indexOf(contextKey) === -1) students[key].contexts.push(contextKey);
+    if (students[key].contexts.length > 1) students[key].ambiguous = true;
+    students[key].sources[source] = (students[key].sources[source] || 0) + 1;
+    if (source === 'Data master') students[key].active = true;
+    students[key].rows++;
+  }
+  dataRows.forEach(function(r) {
+    if (!String(r.type || '').trim()) addStudent(r, 'Data master');
+    else if (r.child_name) addStudent(r, 'Data riwayat');
+  });
+  financeRows.forEach(function(r) { addStudent(r, 'KeuanganSantri'); });
+  photoRows.forEach(function(r) { addStudent(r, 'FotoSantri'); });
+  achievementRows.forEach(function(r) { addStudent(r, 'Pencapaian'); });
+
+  var teachers = {};
+  function addTeacher(value, source) {
+    var name = String(value || '').trim();
+    var key = identityNormalizeTeacherKeyV56(name);
+    if (!name || !key) return;
+    if (!teachers[key]) teachers[key] = { key: key, canonicalName: name, aliases: [], sources: {}, rows: 0, active: false };
+    if (teachers[key].aliases.indexOf(name) === -1) teachers[key].aliases.push(name);
+    teachers[key].sources[source] = (teachers[key].sources[source] || 0) + 1;
+    if (source === 'Data master') teachers[key].active = true;
+    teachers[key].rows++;
+  }
+  dataRows.forEach(function(r) { if (r.guru) addTeacher(r.guru, String(r.type || '').trim() ? 'Data riwayat' : 'Data master'); });
+  attendanceRows.forEach(function(r) { addTeacher(r.guru, 'AbsensiGuru'); });
+  accountRows.forEach(function(r) { addTeacher(r.Nama_Terkait, 'Akun'); });
+  salaryRows.forEach(function(r) { addTeacher(r.guru, 'RekapGaji'); });
+
+  var studentList = Object.keys(students).map(function(k) { return students[k]; });
+  var teacherList = Object.keys(teachers).map(function(k) { return teachers[k]; });
+  studentList.sort(function(a, b) { return a.name.localeCompare(b.name, 'id'); });
+  teacherList.sort(function(a, b) { return a.canonicalName.localeCompare(b.canonicalName, 'id'); });
+
+  return {
+    ok: true,
+    mode: 'READ_ONLY_PREVIEW',
+    message: 'Audit selesai. Tidak ada sheet, ID, atau baris data yang dibuat/diubah.',
+    counts: {
+      studentIdentities: studentList.length,
+      teacherIdentities: teacherList.length,
+      sifaFauziahAliasGroup: teacherList.filter(function(t) { return t.key === 'sifa fauziah'; }).length,
+      dataRows: dataRows.length,
+      attendanceRows: attendanceRows.length
+    },
+    students: studentList,
+    teachers: teacherList
+  };
+}
+
+// Jalankan HANYA setelah hasil preview diperiksa dan disetujui.
+// Fungsi ini hanya mengisi ID kosong; tidak menimpa ID yang sudah ada
+// dan tidak menghapus baris. Tidak dipanggil otomatis oleh aplikasi.
+function applyIdentityMigrationV56(confirmation) {
+  if (String(confirmation || '') !== 'SETUJUI_MIGRASI_IDENTITAS_V56') {
+    return { ok: false, error: 'KONFIRMASI_DIBUTUHKAN', message: 'Gunakan token SETUJUI_MIGRASI_IDENTITAS_V56 setelah memeriksa preview.' };
+  }
+
+  checkAndInitSheets();
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var preview = previewIdentityMigrationV56();
+  var now = new Date();
+  var conflicts = [];
+
+  var existingStudents = identityReadRowsV56(ss, 'MasterSantri');
+  var studentIds = {};
+  existingStudents.forEach(function(r) {
+    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+    var id = String(r.student_id || '').trim();
+    if (!key || !id) return;
+    if (Object.prototype.hasOwnProperty.call(studentIds, key) && studentIds[key] !== id) studentIds[key] = '__CONFLICT__';
+    else if (!Object.prototype.hasOwnProperty.call(studentIds, key)) studentIds[key] = id;
+  });
+  var studentSheet = ss.getSheetByName('MasterSantri');
+  var newStudentRows = [];
+  preview.students.forEach(function(item) {
+    if (item.ambiguous) {
+      conflicts.push({ type: 'student', key: item.key, reason: 'Nama santri muncul pada lebih dari satu kombinasi unit/kelas; perlu verifikasi agar tidak salah menggabungkan orang' });
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(studentIds, item.key)) {
+      if (studentIds[item.key] === '__CONFLICT__') conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
+      return;
+    }
+    var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
+    studentIds[item.key] = id;
+    newStudentRows.push([id, item.name, item.unit, item.kelas, item.active ? 'aktif' : 'arsip', now, now]);
+  });
+  if (newStudentRows.length) studentSheet.getRange(studentSheet.getLastRow() + 1, 1, newStudentRows.length, 7).setValues(newStudentRows);
+
+  var existingGuruMaps = identityBuildLookupMapsV56(ss);
+  var guruSheet = ss.getSheetByName('MasterGuru');
+  var newGuruRows = [];
+  preview.teachers.forEach(function(item) {
+    if (Object.prototype.hasOwnProperty.call(existingGuruMaps.guruByKey, item.key)) {
+      if (existingGuruMaps.guruByKey[item.key] === '__CONFLICT__') conflicts.push({ type: 'teacher', key: item.key, reason: 'Beberapa guru_id berbeda untuk identitas yang sama' });
+      return;
+    }
+    var id = 'GRU_' + Utilities.getUuid().replace(/-/g, '');
+    existingGuruMaps.guruByKey[item.key] = id;
+    newGuruRows.push([id, item.canonicalName, item.key, JSON.stringify(item.aliases), item.active ? 'aktif' : 'nonaktif', now, now]);
+  });
+  if (newGuruRows.length) guruSheet.getRange(guruSheet.getLastRow() + 1, 1, newGuruRows.length, 7).setValues(newGuruRows);
+
+  var maps = identityBuildLookupMapsV56(ss);
+  var updated = {};
+  function fillIdColumn(sheetName, idHeader, kind) {
+    var sheet = ss.getSheetByName(sheetName);
+    if (!sheet || sheet.getLastRow() < 2) return 0;
+    var values = sheet.getDataRange().getValues();
+    var headers = values[0].map(function(h) { return String(h || '').trim(); });
+    var idIndex = headers.indexOf(idHeader);
+    var nameIndex = headers.indexOf(arguments.length > 3 && arguments[3] ? arguments[3] : (kind === 'student' ? 'child_name' : 'guru'));
+    if (idIndex < 0 || nameIndex < 0) return 0;
+    var unitIndex = headers.indexOf('unit'), classIndex = headers.indexOf('kelas');
+    var output = [], count = 0;
+    for (var i = 1; i < values.length; i++) {
+      var currentId = String(values[i][idIndex] || '').trim();
+      var id = currentId;
+      var name = String(values[i][nameIndex] || '').trim();
+      if (!id && name && kind === 'student') {
+        var key = identityNormalizeStudentKeyV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex]);
+        id = key && maps.studentByKey[key];
+        if (!id) {
+          var nameKey = securityNormalizeNameV55(name);
+          id = nameKey && maps.studentByName[nameKey];
+          if (id === '__CONFLICT__') id = '';
+        }
+      } else if (!id && name && kind === 'teacher') {
+        var teacherKey = identityNormalizeTeacherKeyV56(name);
+        id = teacherKey && maps.guruByKey[teacherKey];
+        if (id === '__CONFLICT__') id = '';
+      }
+      if (id && !currentId) count++;
+      output.push([id || currentId]);
+    }
+    if (count) sheet.getRange(2, idIndex + 1, output.length, 1).setValues(output);
+    return count;
+  }
+
+  updated.DataStudent = fillIdColumn('Data', 'student_id', 'student');
+  updated.DataGuru = fillIdColumn('Data', 'guru_id', 'teacher');
+  updated.KeuanganSantri = fillIdColumn('KeuanganSantri', 'student_id', 'student');
+  updated.FotoSantri = fillIdColumn('FotoSantri', 'student_id', 'student');
+  updated.Pencapaian = fillIdColumn('Pencapaian', 'student_id', 'student');
+  updated.AbsensiGuru = fillIdColumn('AbsensiGuru', 'guru_id', 'teacher');
+  updated.RekapGaji = fillIdColumn('RekapGaji', 'guru_id', 'teacher');
+  updated.AkunGuru = fillIdColumn('Akun', 'guru_id', 'teacher', 'Nama_Terkait');
+
+  var akun = ss.getSheetByName('Akun');
+  if (akun && akun.getLastRow() > 1) {
+    var accountData = akun.getDataRange().getValues();
+    var accountHeaders = accountData[0].map(function(h) { return String(h || '').trim(); });
+    var nameCol = accountHeaders.indexOf('Nama_Terkait');
+    var roleCol = accountHeaders.indexOf('Role');
+    var idsCol = accountHeaders.indexOf('student_ids');
+    if (nameCol >= 0 && roleCol >= 0 && idsCol >= 0) {
+      var out = [], changed = 0;
+      for (var a = 1; a < accountData.length; a++) {
+        var current = String(accountData[a][idsCol] || '').trim();
+        var role = String(accountData[a][roleCol] || '').trim().toLowerCase();
+        var ids = [];
+        if (!current && role === 'wali') {
+          String(accountData[a][nameCol] || '').split(',').map(function(n) {
+            var key = securityNormalizeNameV55(n);
+            if (key && maps.studentByName[key]) ids.push(maps.studentByName[key]);
+          });
+          if (ids.length) changed++;
+          current = ids.join(',');
+        }
+        out.push([current]);
+      }
+      if (changed) akun.getRange(2, idsCol + 1, out.length, 1).setValues(out);
+      updated.AkunWali = changed;
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'APPLIED_FILL_BLANK_IDS',
+    created: { students: newStudentRows.length, teachers: newGuruRows.length },
+    updated: updated,
+    conflicts: conflicts,
+    message: 'ID dibuat dan hanya kolom ID yang kosong diisi. ID lama yang sudah terisi tidak ditimpa.'
+  };
+}
+
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   let akun = ss.getSheetByName('Akun');
   if (!akun) {
     akun = ss.insertSheet('Akun');
     // Tidak membuat akun contoh/default. Akun harus diisi administrator.
-    akun.appendRow(['Username','Password','Role','Nama_Terkait','Nomor_WA']);
+    akun.appendRow(['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
+  } else {
+    // Kolom identitas hanya ditambahkan di ujung; data akun lama tidak ditimpa.
+    initSheet(ss, 'Akun', ['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
   }
-  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id']);
-  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by']);
+  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id']);
+  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by','student_id']);
   initSheet(ss, 'BukuKas', ['record_id','date','jenis','kategori','nominal','keterangan','input_by']);
-  initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji']);
+  initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji','guru_id']);
   initSheet(ss, 'MasterKategori', ['record_id','jenis','kategori','aktif']);
-  initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at']);
-  initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan']);
+  initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at','student_id']);
+  initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan','student_id']);
   initSheet(ss, 'LogAktivitas', ['record_id','timestamp','user','aksi','sheet','detail']);
-  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
+  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','guru_id','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
   initSheet(ss, 'AuditKeuangan', ['record_id','timestamp','user','aksi','sheet','record_id_target','data_lama','data_baru']);
+  initSheet(ss, 'MasterSantri', ['student_id','nama','unit','kelas','status','created_at','updated_at']);
+  initSheet(ss, 'MasterGuru', ['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at']);
 
   const mk = ss.getSheetByName('MasterKategori');
   if (mk && mk.getLastRow() <= 1) {
@@ -233,7 +536,8 @@ function simpanAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('AbsensiGuru');
-  const r = payload.record;
+  const identityMaps = identityBuildLookupMapsV56(ss);
+  const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const today = r.date.split('T')[0];
 
   const rows = sheet.getDataRange().getValues();
@@ -318,7 +622,8 @@ function updateAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName('AbsensiGuru');
-  const r = payload.record;
+  const identityMaps = identityBuildLookupMapsV56(ss);
+  const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const targetId = r.record_id || r.__backendId;
 
   if (!targetId) {
@@ -406,6 +711,14 @@ function normalizeAbsensiDateV55(value, timeZone) {
   return Utilities.formatDate(parsed, timeZone || 'Asia/Jakarta', 'yyyy-MM-dd');
 }
 
+// Alias nama hanya untuk guru yang telah dikonfirmasi pengguna sebagai orang yang sama.
+// Nama lain tetap dibandingkan lengkap (termasuk gelar) sampai memiliki guru_id.
+function normalizeTeacherIdentityV55(value) {
+  var normalized = securityNormalizeNameV55(value);
+  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
+  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+}
+
 function getKalenderGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -424,7 +737,7 @@ function getKalenderGuru(payload) {
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
+    if (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)) continue;
     if (mF && !rd.startsWith(mF)) continue;
     out.push({
       date: rd, guru: rows[i][iG], sesi: rows[i][iS],
@@ -456,7 +769,7 @@ function getRekapGaji(payload) {
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && securityNormalizeNameV55(rows[i][iG]) !== securityNormalizeNameV55(gF)) continue;
+    if (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)) continue;
     if (sD && rd < sD) continue;
     if (eD && rd > eD) continue;
     totalSesi++;
@@ -647,6 +960,7 @@ function saveSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
 
   if (sheetName === 'Data' && record.type === 'Absensi' && record.child_name && record.date) {
     const today = record.date.split('T')[0];
@@ -688,6 +1002,7 @@ function saveBatchData(sheetName, records) {
   if (!records || records.length === 0) return { sukses: false, error: 'Tidak ada data' };
 
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const identityMaps = identityBuildLookupMapsV56(ss);
   const rows = [];
   const results = [];
 
@@ -702,6 +1017,7 @@ function saveBatchData(sheetName, records) {
   }
 
   records.forEach(function(record, idx) {
+    record = identityAttachIdsV56(sheetName, record, identityMaps);
     const errors = validateRecord(sheetName, record);
     if (errors.length > 0) {
       results.push({ ok: false, error: 'VALIDASI', messages: errors, name: record.child_name, index: idx });
@@ -746,6 +1062,7 @@ function updateSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const targetId = record.record_id || record.__backendId;
   const idI = headers.indexOf('record_id');
