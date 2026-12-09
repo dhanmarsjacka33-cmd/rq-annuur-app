@@ -299,7 +299,8 @@ function applyIdentityMigrationV56(confirmation) {
         }
       } else if (!id && name && kind === 'teacher') {
         var teacherKey = identityNormalizeTeacherKeyV56(name);
-        id = teacherKey && maps.guruByKey[teacherKey];\n        if (id === '__CONFLICT__') id = '';
+        id = teacherKey && maps.guruByKey[teacherKey];
+        if (id === '__CONFLICT__') id = '';
       }
       if (id && !currentId) count++;
       output.push([id || currentId]);
