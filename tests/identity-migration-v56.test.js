@@ -44,12 +44,17 @@ test('gelar guru lain tidak otomatis dihapus atau digabung', () => {
   assert.notEqual(identity('Dewi, S.Pd.'), identity('Dewi, S.Ag.'));
 });
 
-test('ID santri dibedakan berdasarkan nama, unit, dan kelas', () => {
+test('student_id stabil saat santri berpindah unit atau kelas', () => {
   const code = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
   const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeStudentKeyV56;')(normalizeName);
-  assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TPQ', 'A'));
-  assert.notEqual(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TPQ', 'B'));
-  assert.notEqual(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TKQ', 'A'));
+  assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TPQ', 'B'));
+  assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TKQ', 'A'));
+});
+
+test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
+  const apply = section(backend, 'function applyIdentityMigrationV56', 'function checkAndInitSheets');
+  assert.match(apply, /if \(item\.ambiguous\)/);
+  assert.match(apply, /tidak dimigrasikan otomatis/);
 });
 
 test('preview migrasi hanya membaca dan tidak menulis data', () => {
