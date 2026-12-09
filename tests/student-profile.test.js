@@ -92,9 +92,12 @@ test('identitas lintas konteks memakai contexts_json dan memisahkan transaksi la
   const financeRows = [
     { record_id: 'keu-linked-a', child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', student_id: 'SID_1' },
     { record_id: 'keu-linked-b', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: 'SID_1' },
-    // Tiga transaksi yang sengaja dibiarkan tanpa ID tidak boleh tersambung
-    // walaupun nama dan salah satu konteksnya cocok.
-    { record_id: 'keu-unlinked', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' }
+    // Tiga transaksi sebelum/awal migrasi tetap ditampilkan sebagai kandidat.
+    { record_id: 'keu-unlinked-1', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' },
+    { record_id: 'keu-unlinked-2', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' },
+    { record_id: 'keu-unlinked-3', child_name: 'Septian Sugiharto', student_id: '' },
+    // Konteks eksplisit di luar profil tidak boleh ikut tampil.
+    { record_id: 'keu-other-context', child_name: 'Septian Sugiharto', unit: 'RTQ', kelas: 'A', student_id: '' }
   ];
   assert.deepEqual(
     selectRows(profile, financeRows).map(row => row.record_id),
@@ -104,7 +107,7 @@ test('identitas lintas konteks memakai contexts_json dan memisahkan transaksi la
   // dari transaksi yang sudah tertaut dan tidak masuk hitungan otomatis.
   assert.deepEqual(
     selectUnlinkedRows(profile, financeRows).map(row => row.record_id),
-    ['keu-unlinked']
+    ['keu-unlinked-1', 'keu-unlinked-2', 'keu-unlinked-3']
   );
   assert.equal(selectRows(profile, [
     { child_name: 'Septian Sugiharto', url: 'https://drive.google.com/file/d/legacy' }
