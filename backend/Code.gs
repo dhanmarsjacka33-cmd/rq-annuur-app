@@ -3700,11 +3700,11 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     return group;
   }
 
-  function addContext(group, unit, kelas, source, isMaster) {
+  function addContext(group, unit, kelas, source, isMaster, membershipOnly) {
     var unitValue = clean(unit);
     var classValue = clean(kelas);
     if (!unitValue || !classValue) {
-      group.rowsWithoutContext++;
+      if (!membershipOnly) group.rowsWithoutContext++;
       return;
     }
     var contextKey = unitValue.toLowerCase() + '|' + classValue.toLowerCase();
@@ -3715,10 +3715,14 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
         jumlahBaris: 0,
         jumlahBarisMasterData: 0,
         sumber: Object.create(null),
-        studentIds: Object.create(null)
+        terdaftarDalamContextsJson: false
       };
     }
     var context = group.contexts[contextKey];
+    if (membershipOnly) {
+      context.terdaftarDalamContextsJson = true;
+      return;
+    }
     context.jumlahBaris++;
     context.sumber[source] = (context.sumber[source] || 0) + 1;
     if (isMaster) context.jumlahBarisMasterData++;
@@ -3804,7 +3808,7 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
       var value = clean(contextValue);
       var parts = value.split('|');
       if (parts.length >= 2 && parts[0] && parts[1]) {
-        addContext(group, parts[0], parts.slice(1).join('|'), 'MasterSantri.contexts_json', false);
+        addContext(group, parts[0], parts.slice(1).join('|'), 'MasterSantri.contexts_json', false, true);
       }
     });
     // Pastikan konteks utama pada baris MasterSantri juga tercatat.
@@ -3844,7 +3848,8 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     });
     var status;
     if (ids.length > 1) status = 'KONFLIK_LEBIH_DARI_SATU_STUDENT_ID';
-    else if (ids.length === 1) status = 'SUDAH_MEMILIKI_STUDENT_ID';
+    else if (ids.length === 1 && group.masterSantriRows > 0) status = 'SUDAH_MEMILIKI_STUDENT_ID';
+    else if (ids.length === 1) status = 'ADA_ID_DI_RIWAYAT_TAPI_MASTER_SANTRI_BELUM_ADA';
     else if (!group.masterDataRows) status = 'BELUM_ADA_BARIS_MASTER_DATA';
     else if (contexts.length > 1) status = 'BELUM_ADA_ID_MULTI_KONTEKS_PERLU_VERIFIKASI';
     else if (group.masterDataRows > 1) status = 'BELUM_ADA_ID_MASTER_BERULANG_PERLU_VERIFIKASI';
@@ -3883,6 +3888,7 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     kandidatDenganBarisMasterData: allGroups.filter(function(g) { return g.jumlahBarisMasterData > 0; }).length,
     kandidatLintasKonteks: allGroups.filter(function(g) { return g.jumlahKonteks > 1; }).length,
     kandidatSudahMemilikiId: allGroups.filter(function(g) { return g.statusAudit === 'SUDAH_MEMILIKI_STUDENT_ID'; }).length,
+    kandidatIdHanyaDiRiwayatTanpaMasterSantri: allGroups.filter(function(g) { return g.statusAudit === 'ADA_ID_DI_RIWAYAT_TAPI_MASTER_SANTRI_BELUM_ADA'; }).length,
     kandidatKonflikId: allGroups.filter(function(g) { return g.statusAudit === 'KONFLIK_LEBIH_DARI_SATU_STUDENT_ID'; }).length,
     kandidatBelumAdaId: allGroups.filter(function(g) { return g.jumlahStudentIdUnik === 0; }).length,
     kandidatBelumAdaIdMultiKonteks: allGroups.filter(function(g) { return g.statusAudit === 'BELUM_ADA_ID_MULTI_KONTEKS_PERLU_VERIFIKASI'; }).length,
