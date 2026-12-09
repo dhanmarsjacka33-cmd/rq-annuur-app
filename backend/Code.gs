@@ -290,6 +290,141 @@ function auditDetailBarisMasterSantriV56() {
   return result;
 }
 
+// Audit lanjutan untuk memeriksa SEMUA identitas santri yang memiliki lebih dari satu
+// baris master di sheet Data. Bisa dijalankan per halaman: (offset, limit).
+// Contoh: auditLanjutanBarisMasterSantriV56(0, 5), lalu gunakan nextOffset.
+// Hanya membaca data; tidak membuat ID, menulis, mengubah, atau menghapus baris.
+function auditLanjutanBarisMasterSantriV56(offset, limit) {
+  var start = Math.max(0, Math.floor(Number(offset) || 0));
+  var pageSize = Math.min(10, Math.max(1, Math.floor(Number(limit) || 5)));
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var dataRows = identityReadRowsV56(ss, 'Data');
+  var groups = Object.create(null);
+
+  function auditValue(value) {
+    if (value instanceof Date) return value.toISOString();
+    if (value === null || value === undefined) return '';
+    return String(value).trim();
+  }
+
+  function uniqueValues(values) {
+    var seen = Object.create(null);
+    return values.map(function(value) { return String(value || '').trim(); })
+      .filter(function(value) {
+        if (!value || seen['VALUE:' + value]) return false;
+        seen['VALUE:' + value] = true;
+        return true;
+      });
+  }
+
+  dataRows.forEach(function(row) {
+    if (String(row.type || '').trim()) return;
+
+    var name = String(row.child_name || '').trim();
+    var unit = String(row.unit || '').trim();
+    var kelas = String(row.kelas || '').trim();
+    if (!name || !unit || !kelas) return;
+
+    var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+    if (!key) return;
+    if (!groups[key]) {
+      groups[key] = { key: key, names: [], contexts: [], rows: [] };
+    }
+
+    if (groups[key].names.indexOf(name) === -1) groups[key].names.push(name);
+    var context = unit.toLowerCase() + '|' + kelas.toLowerCase();
+    if (groups[key].contexts.indexOf(context) === -1) groups[key].contexts.push(context);
+    groups[key].rows.push(row);
+  });
+
+  var candidates = Object.keys(groups).map(function(key) { return groups[key]; })
+    .filter(function(group) { return group.rows.length > 1; })
+    .sort(function(a, b) { return a.names[0].localeCompare(b.names[0], 'id'); });
+
+  var totalBaris = candidates.reduce(function(total, group) {
+    return total + group.rows.length;
+  }, 0);
+
+  var excludedFields = {
+    __row: true,
+    record_id: true,
+    latitude: true,
+    longitude: true
+  };
+
+  var page = candidates.slice(start, start + pageSize);
+  var details = page.map(function(group) {
+    var fieldSet = Object.create(null);
+    group.rows.forEach(function(row) {
+      Object.keys(row).forEach(function(field) {
+        if (!excludedFields[field]) fieldSet[field] = true;
+      });
+    });
+
+    var compareFields = Object.keys(fieldSet).sort();
+    var differingFields = compareFields.filter(function(field) {
+      var seen = Object.create(null);
+      group.rows.forEach(function(row) {
+        seen['VALUE:' + auditValue(row[field])] = true;
+      });
+      return Object.keys(seen).length > 1;
+    });
+
+    var detailRows = group.rows.map(function(row) {
+      var populated = {};
+      compareFields.forEach(function(field) {
+        var value = row[field];
+        if (value !== null && value !== undefined && String(value).trim() !== '') {
+          populated[field] = auditValue(value);
+        }
+      });
+      return {
+        baris: row.__row,
+        record_id: String(row.record_id || ''),
+        kolomTerisi: populated
+      };
+    });
+
+    var recordIds = uniqueValues(group.rows.map(function(row) { return row.record_id; }));
+    var studentIds = uniqueValues(group.rows.map(function(row) { return row.student_id; }));
+    var guruIds = uniqueValues(group.rows.map(function(row) { return row.guru_id; }));
+
+    return {
+      nama: group.names[0],
+      variasiNama: group.names,
+      kunciNormalisasi: group.key,
+      konteks: group.contexts.sort(),
+      jumlahBarisMaster: group.rows.length,
+      jumlahRecordIdUnik: recordIds.length,
+      jumlahStudentIdUnik: studentIds.length,
+      studentIds: studentIds,
+      guruIds: guruIds,
+      kolomBerbedaSelainRecordId: differingFields,
+      rincianBaris: detailRows
+    };
+  });
+
+  var nextOffset = start + details.length < candidates.length
+    ? start + details.length
+    : null;
+
+  var result = {
+    ok: true,
+    mode: 'READ_ONLY_AUDIT',
+    catatan: 'Kesamaan nama bukan bukti orang yang sama. Periksa konteks dan kolom berbeda; lokasi GPS sengaja tidak ditampilkan.',
+    totalIdentitasBerulang: candidates.length,
+    totalBarisDalamIdentitasBerulang: totalBaris,
+    offset: start,
+    limit: pageSize,
+    jumlahDitampilkan: details.length,
+    nextOffset: nextOffset,
+    data: details
+  };
+
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
 // Jalankan HANYA setelah hasil preview diperiksa dan disetujui.
 // Fungsi ini hanya mengisi ID kosong; tidak menimpa ID yang sudah ada
 // dan tidak menghapus baris. Tidak dipanggil otomatis oleh aplikasi.
