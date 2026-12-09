@@ -189,7 +189,7 @@ test('audit pemetaan manual Adiba hanya membaca dua konteks yang telah dikonfirm
 });
 
 test('penerapan manual Adiba memerlukan token khusus dan tidak menghapus riwayat', () => {
-  const apply = section(backend, 'function terapkanPemetaanManualAdibaV56(konfirmasi)', 'function applyIdentityMigrationV56(confirmation)');
+  const apply = section(backend, 'function terapkanPemetaanManualAdibaV56(konfirmasi)', 'function checkAndInitSheets');
   assert.match(apply, /SETUJUI_PEMETAAN_ADIBA_SABRINA_GHANIA_V56/);
   assert.match(apply, /auditPemetaanManualAdibaV56\(\)/);
   assert.match(apply, /fillApprovedContextIds\('Data'\)/);
