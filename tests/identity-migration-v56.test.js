@@ -67,7 +67,7 @@ test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
 });
 
 test('pemetaan ID menolak kunci yang memiliki konflik', () => {
-  const attach = section(backend, 'function identityAttachIdsV56', '// Audit ini hanya membaca Spreadsheet');
+  const attach = section(backend, 'function identityResolveStudentIdV56', '// Audit ini hanya membaca Spreadsheet');
   const normalize = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
   const api = new Function('securityNormalizeNameV55', normalize + attach + '; return identityAttachIdsV56;')(normalizeName);
   const result = api('Data', { child_name: 'Alya', unit: 'TPQ', kelas: 'A', guru: 'Sifa Fauziah, S.Pd.' }, {
