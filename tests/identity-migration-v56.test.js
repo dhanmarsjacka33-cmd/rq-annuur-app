@@ -23,7 +23,7 @@ function normalizeName(value) {
 }
 
 test('skema identitas stabil tersedia untuk santri dan guru', () => {
-  assert.match(backend, /initSheet\(ss, 'MasterSantri', \['student_id','nama','unit','kelas','status','created_at','updated_at'\]\)/);
+  assert.match(backend, /initSheet\(ss, 'MasterSantri', \['student_id','nama','unit','kelas','status','contexts_json','created_at','updated_at'\]\)/);
   assert.match(backend, /initSheet\(ss, 'MasterGuru', \['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at'\]\)/);
   assert.match(backend, /'student_id','guru_id'\]\);/);
   assert.match(backend, /'guru_id','sesi'/);
@@ -50,6 +50,12 @@ test('student_id stabil saat santri berpindah unit atau kelas', () => {
   const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeStudentKeyV56;')(normalizeName);
   assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TPQ', 'B'));
   assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TKQ', 'A'));
+});
+
+test('pencocokan student_id memeriksa konteks unit dan kelas', () => {
+  assert.match(backend, /function identityResolveStudentIdV56/);
+  assert.match(backend, /allowedContexts\.indexOf\(context\) === -1/);
+  assert.match(backend, /contexts_json/);
 });
 
 test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
