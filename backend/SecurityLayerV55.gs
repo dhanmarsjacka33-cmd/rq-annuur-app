@@ -402,6 +402,13 @@ function securityFilterTeacherDataV55(state, session) {
   state.data = (state.data || []).filter(function (row) {
     var type = String(row.type || '').trim();
     if (type.indexOf('Master') === 0 || type === 'Aturan Poin') return true;
+    // Baris identitas santri dikenali dari child_name + unit + kelas.
+    // Kolom guru pada baris santri tidak boleh dipakai untuk menolak santri
+    // yang sebenarnya berada di kelas tugas Guru yang sedang masuk.
+    if (type === '' && row.child_name && row.unit && row.kelas) {
+      return !!assigned[String(row.unit).trim() + '|' + String(row.kelas).trim()];
+    }
+    // Baris master Guru tidak memiliki child_name; tetap dibatasi dengan identitas Guru.
     if (type === '' && row.guru) {
       return securityTeacherIdentityMatchesV56(row.guru_id, row.guru, session);
     }

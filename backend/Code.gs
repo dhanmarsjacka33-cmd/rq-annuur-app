@@ -2581,6 +2581,39 @@ function getAllAppState(payload) {
   return res;
 }
 
+
+// Mencegah pembuatan baris master santri kedua untuk nama dan konteks yang sama.
+// Pencocokan hanya mengabaikan besar-kecil huruf dan spasi berlebih; tanda baca
+// tetap dipertahankan agar dua nama yang belum dikonfirmasi tidak tergabung.
+function isDuplicateStudentMasterRecordV62(sheet, record) {
+  if (!sheet || !record ||
+      String(record.type || '').trim() ||
+      String(record.attendance_type || '').trim() ||
+      String(record.attendance_status || '').trim() ||
+      !String(record.child_name || '').trim() ||
+      !String(record.unit || '').trim() ||
+      !String(record.kelas || '').trim()) return false;
+  var data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return false;
+  var headers = data[0].map(function(h) { return String(h || '').trim(); });
+  var iName = headers.indexOf('child_name');
+  var iUnit = headers.indexOf('unit');
+  var iClass = headers.indexOf('kelas');
+  var iType = headers.indexOf('type');
+  var iAttendanceType = headers.indexOf('attendance_type');
+  var iAttendanceStatus = headers.indexOf('attendance_status');
+  if ([iName, iUnit, iClass, iType, iAttendanceType, iAttendanceStatus].some(function(i) { return i < 0; })) return false;
+  function key(value) { return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+  var targetName = key(record.child_name), targetUnit = key(record.unit), targetClass = key(record.kelas);
+  for (var i = 1; i < data.length; i++) {
+    var row = data[i];
+    if (String(row[iType] || '').trim()) continue;
+    if (String(row[iAttendanceType] || '').trim() || String(row[iAttendanceStatus] || '').trim()) continue;
+    if (key(row[iName]) === targetName && key(row[iUnit]) === targetUnit && key(row[iClass]) === targetClass) return true;
+  }
+  return false;
+}
+
 function saveSheetData(sheetName, record) {
   checkAndInitSheets();
   const errors = validateRecord(sheetName, record);
@@ -2589,6 +2622,14 @@ function saveSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  if (sheetName === 'Data' && isDuplicateStudentMasterRecordV62(sheet, record)) {
+    return {
+      error: 'DUPLIKAT_MASTER_SANTRI',
+      message: String(record.child_name || '').trim() + ' sudah terdaftar pada ' +
+        String(record.unit || '').trim() + ' kelas ' + String(record.kelas || '').trim() +
+        '. Gunakan daftar yang sudah ada, bukan menambahkan siswa baru.'
+    };
+  }
   record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
 
   if (sheetName === 'Data' && record.type === 'Absensi' && record.child_name && record.date) {
@@ -3234,6 +3275,13 @@ function securityFilterTeacherDataV55(state, session) {
   state.data = (state.data || []).filter(function (row) {
     var type = String(row.type || '').trim();
     if (type.indexOf('Master') === 0 || type === 'Aturan Poin') return true;
+    // Baris identitas santri dikenali dari child_name + unit + kelas.
+    // Kolom guru pada baris santri tidak boleh dipakai untuk menolak santri
+    // yang sebenarnya berada di kelas tugas Guru yang sedang masuk.
+    if (type === '' && row.child_name && row.unit && row.kelas) {
+      return !!assigned[String(row.unit).trim() + '|' + String(row.kelas).trim()];
+    }
+    // Baris master Guru tidak memiliki child_name; tetap dibatasi dengan identitas Guru.
     if (type === '' && row.guru) {
       return securityTeacherIdentityMatchesV56(row.guru_id, row.guru, session);
     }
