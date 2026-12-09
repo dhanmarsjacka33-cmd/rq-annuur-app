@@ -167,7 +167,7 @@ function identityAttachIdsV56(sheetName, record, maps) {
   return copy;
 }
 
-// Audit ini hanya membaca Spreadsheet. Jalankan dari Apps Script Editor
+// Audit ini hanya membaca Spreadsheet (read-only); apply ID dijalankan terpisah dengan token konfirmasi.
 // setelah backend V56 dipasang; tidak membuat sheet, ID, atau mengubah data.
 function previewIdentityMigrationV56() {
   var ss = SpreadsheetApp.openByUrl(SHEET_URL);
