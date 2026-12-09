@@ -58,6 +58,19 @@ test('pencocokan student_id memeriksa konteks unit dan kelas', () => {
   assert.match(backend, /contexts_json/);
 });
 
+test('record santri di luar konteks master tidak diberi ID secara otomatis', () => {
+  const normalize = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const resolver = section(backend, 'function identityResolveStudentIdV56', 'function identityAttachIdsV56');
+  const api = new Function('securityNormalizeNameV55', normalize + resolver + '; return identityResolveStudentIdV56;')(normalizeName);
+  const maps = {
+    studentByKey: { alya: 'STU_1' },
+    studentByName: { alya: 'STU_1' },
+    studentContexts: { STU_1: ['tpq|a'] }
+  };
+  assert.equal(api('Alya', 'TPQ', 'A', maps), 'STU_1');
+  assert.equal(api('Alya', 'TPQ', 'B', maps), '');
+});
+
 test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
   const apply = section(backend, 'function applyIdentityMigrationV56', 'function checkAndInitSheets');
   assert.match(apply, /if \(item\.ambiguous\)/);
