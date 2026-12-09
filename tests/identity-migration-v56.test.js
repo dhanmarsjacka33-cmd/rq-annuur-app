@@ -311,10 +311,10 @@ test('fungsi pratinjau pembuatan ID V59 read-only dan hanya menulis identitas sa
   assert.match(preview, /identityBuildPembuatanIdSantriPlanV59/);
   assert.doesNotMatch(preview, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent/);
   assert.match(apply, /SETUJUI_PEMBUATAN_ID_SANTRI_V59/);
-  assert.match(apply, /LockService\\.getScriptLock/);
-  assert.match(apply, /fillApprovedRows\\('Data'/);
-  assert.match(apply, /fillApprovedRows\\('KeuanganSantri'/);
-  assert.doesNotMatch(apply, /fillApprovedRows\\('FotoSantri'|fillApprovedRows\\('Pencapaian'|fillApprovedRows\\('Akun'/);
+  assert.ok(apply.includes("LockService.getScriptLock"));
+  assert.ok(apply.includes("fillApprovedRows('Data'"));
+  assert.ok(apply.includes("fillApprovedRows('KeuanganSantri'"));
+  assert.ok(!apply.includes("fillApprovedRows('FotoSantri'") && !apply.includes("fillApprovedRows('Pencapaian'") && !apply.includes("fillApprovedRows('Akun'"));
   assert.doesNotMatch(apply, /deleteRow|deleteSheet|clearContent|insertSheet/);
 });
 
