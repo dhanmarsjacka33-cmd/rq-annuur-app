@@ -208,8 +208,17 @@ function previewIdentityMigrationV56() {
     students[key].rows++;
   }
   dataRows.forEach(function(r) {
-    if (!String(r.type || '').trim()) addStudent(r, 'Data master');
-    else if (r.child_name) addStudent(r, 'Data riwayat');
+    var hasAttendanceMarker = !!String(r.attendance_type || '').trim() ||
+      !!String(r.attendance_status || '').trim();
+    var isStudentMaster = !String(r.type || '').trim() &&
+      !hasAttendanceMarker &&
+      !!String(r.child_name || '').trim() &&
+      !!String(r.unit || '').trim() &&
+      !!String(r.kelas || '').trim();
+    if (isStudentMaster) addStudent(r, 'Data master');
+    else if (r.child_name) {
+      addStudent(r, hasAttendanceMarker ? 'Data absensi' : 'Data riwayat');
+    }
   });
   financeRows.forEach(function(r) { addStudent(r, 'KeuanganSantri'); });
   photoRows.forEach(function(r) { addStudent(r, 'FotoSantri'); });
