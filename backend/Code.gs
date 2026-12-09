@@ -1836,6 +1836,24 @@ function terapkanPemetaanManualSeptianV56(konfirmasi) {
     var studentId = preview.studentIdYangSudahAda ||
       ('STU_' + Utilities.getUuid().replace(/-/g, ''));
     var now = new Date();
+    var output = [];
+    var updatedCount = 0;
+    for (var i = 1; i < dataValues.length; i++) {
+      var rowName = nameKey(dataValues[i][dataNameIndex]) === targetKey;
+      var rowContext = clean(dataValues[i][dataUnitIndex]).toLowerCase() + '|' +
+        clean(dataValues[i][dataClassIndex]).toLowerCase();
+      var currentId = clean(dataValues[i][dataIdIndex]);
+      if (rowName && allowed[rowContext]) {
+        if (currentId && currentId !== studentId) {
+          throw new Error('Konflik student_id pada Data baris ' + (i + 1));
+        }
+        if (!currentId) updatedCount++;
+        currentId = studentId;
+      }
+      output.push([currentId]);
+    }
+    if (updatedCount) dataSheet.getRange(2, dataIdIndex + 1, output.length, 1).setValues(output);
+
     if (existingMasterRows.length === 1) {
       var masterRow = existingMasterRows[0];
       var currentMasterId = clean(masterRow.student_id);
@@ -1872,22 +1890,6 @@ function terapkanPemetaanManualSeptianV56(konfirmasi) {
       masterSheet.appendRow(newMaster);
     }
 
-    var output = [];
-    var updatedCount = 0;
-    for (var i = 1; i < dataValues.length; i++) {
-      var rowName = nameKey(dataValues[i][dataNameIndex]) === targetKey;
-      var rowContext = clean(dataValues[i][dataUnitIndex]).toLowerCase() + '|' +
-        clean(dataValues[i][dataClassIndex]).toLowerCase();
-      var currentId = clean(dataValues[i][dataIdIndex]);
-      if (rowName && allowed[rowContext]) {
-        if (currentId && currentId !== studentId) {
-          throw new Error('Konflik student_id pada Data baris ' + (i + 1));
-        }
-        if (!currentId) updatedCount++;
-        currentId = studentId;
-      }
-      output.push([currentId]);
-    }
     if (updatedCount) dataSheet.getRange(2, dataIdIndex + 1, output.length, 1).setValues(output);
     SpreadsheetApp.flush();
 
