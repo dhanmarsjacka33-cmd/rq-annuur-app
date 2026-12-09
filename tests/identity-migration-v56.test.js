@@ -48,17 +48,14 @@ test('pratinjau khusus Muhammad Arsha memeriksa semua sheet relevan dan tetap re
   assert.match(audit, /Muhammad Arsha Alvarendra/);
   assert.match(audit, /Bimbel.*Calistung/);
   assert.match(audit, /TKQ.*B/);
-  assert.match(audit, /identityReadRowsV56\(ss, 'Data'\)/);
-  assert.match(audit, /identityReadRowsV56\(ss, 'KeuanganSantri'\)/);
-  assert.match(audit, /identityReadRowsV56\(ss, 'MasterSantri'\)/);
-  assert.match(audit, /identityReadRowsV56\(ss, 'FotoSantri'\)/);
-  assert.match(audit, /identityReadRowsV56\(ss, 'Pencapaian'\)/);
+  assert.match(audit, /sheetNames = \\['Data', 'KeuanganSantri', 'MasterSantri', 'FotoSantri', 'Pencapaian'\\]/);
+  assert.match(audit, /identityReadRowsV56\\(ss, name\\)/);
   assert.match(audit, /barisMasterDataPerluDibuat/);
   assert.match(audit, /contohStrukturMasterDataPerKonteks/);
   assert.match(audit, /totalBarisDetail/);
   assert.match(audit, /nextOffset/);
   assert.match(audit, /READ_ONLY_SPECIAL_IDENTITY_PREVIEW_V58/);
-  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent|SpreadsheetApp\.flush/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent|SpreadsheetApp\\.flush/);
 });
 
 test('skema identitas stabil tersedia untuk santri dan guru', () => {
