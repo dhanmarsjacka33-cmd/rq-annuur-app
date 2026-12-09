@@ -186,12 +186,18 @@ function previewIdentityMigrationV56() {
     var kelas = String(row.kelas || '').trim();
     if (!name || !unit || !kelas) return;
     var key = identityNormalizeStudentKeyV56(name, unit, kelas);
-    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, active: false, ambiguous: false };
+    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, masterRows: 0, masterRowKeys: [], active: false, ambiguous: false };
     var contextKey = unit.toLowerCase() + '|' + kelas.toLowerCase();
     if (students[key].contexts.indexOf(contextKey) === -1) students[key].contexts.push(contextKey);
     if (students[key].contexts.length > 1) students[key].ambiguous = true;
     students[key].sources[source] = (students[key].sources[source] || 0) + 1;
-    if (source === 'Data master') students[key].active = true;
+    if (source === 'Data master') {
+      students[key].active = true;
+      students[key].masterRows++;
+      var masterRowKey = String(row.record_id || row.__row || '');
+      if (masterRowKey && students[key].masterRowKeys.indexOf(masterRowKey) === -1) students[key].masterRowKeys.push(masterRowKey);
+      if (students[key].masterRowKeys.length > 1) students[key].ambiguous = true;
+    }
     students[key].rows++;
   }
   dataRows.forEach(function(r) {
