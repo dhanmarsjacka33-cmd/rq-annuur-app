@@ -76,7 +76,7 @@ test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
   assert.match(apply, /if \(item\.ambiguous\)/);
   assert.match(apply, /SETUJUI_MIGRASI_IDENTITAS_V56/);
   assert.match(apply, /AkunGuru = fillIdColumn\('Akun', 'guru_id', 'teacher', 'Nama_Terkait'\)/);
-  assert.match(apply, /tidak dimigrasikan otomatis/);
+  assert.match(apply, /perlu verifikasi agar tidak salah menggabungkan orang/);
 });
 
 test('pemetaan ID menolak kunci yang memiliki konflik', () => {
