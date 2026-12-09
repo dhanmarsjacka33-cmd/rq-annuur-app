@@ -809,6 +809,181 @@ function auditKeterkaitanRiwayatSantriV56(targetRecordIds) {
   return result;
 }
 
+
+/**
+ * Pemeriksaan read-only: meniru filter backend dan daftar absen frontend
+ * untuk satu santri, unit, dan kelas pada akun Bendahara.
+ *
+ * Tidak memanggil getAllAppState() karena fungsi itu dapat mengisi record_id
+ * kosong. Audit ini hanya membaca nilai Data apa adanya.
+ */
+function auditKesiapanAbsensiBendaharaV56(namaSantri, unitTarget, kelasTarget) {
+  var targetName = String(namaSantri || '').trim();
+  var targetUnit = String(unitTarget || '').trim();
+  var targetKelas = String(kelasTarget || '').trim();
+  if (!targetName || !targetUnit || !targetKelas) {
+    return {
+      ok: false,
+      mode: 'READ_ONLY_ATTENDANCE_VISIBILITY_AUDIT',
+      error: 'Nama santri, unit, dan kelas wajib diisi.'
+    };
+  }
+
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var sheet = ss.getSheetByName('Data');
+  if (!sheet || sheet.getLastRow() < 2) {
+    return {
+      ok: true,
+      mode: 'READ_ONLY_ATTENDANCE_VISIBILITY_AUDIT',
+      error: 'Sheet Data kosong atau tidak ditemukan.',
+      bendaharaTidakDibatasiFilterKelasGuru: true
+    };
+  }
+
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return String(h || '').trim(); });
+  function indexOf(name) { return headers.indexOf(name); }
+  var iName = indexOf('child_name');
+  var iUnit = indexOf('unit');
+  var iClass = indexOf('kelas');
+  var iType = indexOf('type');
+  var iAttendanceType = indexOf('attendance_type');
+  var iAttendanceStatus = indexOf('attendance_status');
+  var iDate = indexOf('date');
+  var iRecordId = indexOf('record_id');
+
+  var required = [iName, iUnit, iClass, iType];
+  if (required.some(function(i) { return i < 0; })) {
+    return {
+      ok: false,
+      mode: 'READ_ONLY_ATTENDANCE_VISIBILITY_AUDIT',
+      error: 'Kolom wajib child_name/unit/kelas/type tidak lengkap.',
+      headerTerdeteksi: headers
+    };
+  }
+
+  function valueAt(row, index) {
+    return index < 0 || row[index] === null || row[index] === undefined
+      ? ''
+      : String(row[index]).trim();
+  }
+  function nameKey(value) {
+    return securityNormalizeNameV55(value);
+  }
+  function isFrontendMasterCandidate(row) {
+    return !valueAt(row, iType) &&
+      !!valueAt(row, iName) &&
+      valueAt(row, iUnit) === targetUnit &&
+      valueAt(row, iClass) === targetKelas;
+  }
+  function isStrictMaster(row) {
+    return !valueAt(row, iType) &&
+      !(iAttendanceType >= 0 && valueAt(row, iAttendanceType)) &&
+      !(iAttendanceStatus >= 0 && valueAt(row, iAttendanceStatus)) &&
+      !!valueAt(row, iName) &&
+      !!valueAt(row, iUnit) &&
+      !!valueAt(row, iClass);
+  }
+  function backendWouldInclude(row, isStudentMaster) {
+    var rowType = valueAt(row, iType);
+    var isMaster = rowType.indexOf('Master') !== -1 ||
+      rowType.indexOf('Aturan Poin') !== -1 ||
+      isStudentMaster;
+    var rawDate = iDate >= 0 ? row[iDate] : '';
+    var limitDate = new Date();
+    limitDate.setMonth(limitDate.getMonth() - 2);
+    var rowDate = rawDate instanceof Date ? rawDate : new Date(rawDate);
+    var tooOld = !isMaster && rawDate && rowDate < limitDate;
+    return !tooOld;
+  }
+
+  var targetKey = nameKey(targetName);
+  var sameNameRows = [];
+  var sameContextRows = [];
+  var sameContextFrontendCandidates = [];
+  var sameContextStrictMasters = [];
+  var legacyBlankTypeAttendanceRows = [];
+  var backendIncludedTargetRows = [];
+  var rowsWithExactTargetName = 0;
+
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    if (nameKey(valueAt(row, iName)) !== targetKey) continue;
+    rowsWithExactTargetName++;
+
+    var unit = valueAt(row, iUnit);
+    var kelas = valueAt(row, iClass);
+    var rowType = valueAt(row, iType);
+    var hasAttendanceMarker =
+      (iAttendanceType >= 0 && !!valueAt(row, iAttendanceType)) ||
+      (iAttendanceStatus >= 0 && !!valueAt(row, iAttendanceStatus));
+    var strictMaster = isStrictMaster(row);
+    var frontCandidate = isFrontendMasterCandidate(row);
+    var sameContext = unit === targetUnit && kelas === targetKelas;
+    var backendIncludes = backendWouldInclude(row, strictMaster);
+    var summary = {
+      baris: i + 1,
+      record_id: valueAt(row, iRecordId),
+      nama: valueAt(row, iName),
+      unit: unit,
+      kelas: kelas,
+      type: rowType,
+      attendance_type: iAttendanceType >= 0 ? valueAt(row, iAttendanceType) : '',
+      attendance_status: iAttendanceStatus >= 0 ? valueAt(row, iAttendanceStatus) : '',
+      date: iDate >= 0 && row[iDate] instanceof Date ? row[iDate].toISOString() :
+        (iDate >= 0 ? valueAt(row, iDate) : ''),
+      konteksSamaPersis: sameContext,
+      lolosKriteriaMasterBackendYangSekarang: strictMaster || (
+        !rowType && !!valueAt(row, iName) && !!unit && !!kelas
+      ),
+      lolosKandidatFrontendYangSekarang: frontCandidate,
+      akanDikirimBackendDenganFilterDuaBulan: backendIncludes
+    };
+    sameNameRows.push(summary);
+    if (!sameContext) continue;
+    sameContextRows.push(summary);
+    if (frontCandidate) sameContextFrontendCandidates.push(summary);
+    if (strictMaster) sameContextStrictMasters.push(summary);
+    if (!rowType && hasAttendanceMarker) legacyBlankTypeAttendanceRows.push(summary);
+    if (backendIncludes) backendIncludedTargetRows.push(summary);
+  }
+
+  var frontendHasName = sameContextFrontendCandidates.some(function(row) {
+    return nameKey(row.nama) === targetKey;
+  });
+  var result = {
+    ok: true,
+    mode: 'READ_ONLY_ATTENDANCE_VISIBILITY_AUDIT',
+    roleSimulasi: 'bendahara',
+    catatan: 'Tidak ada perubahan Spreadsheet. Jalur Bendahara tidak menjalankan filter kelas milik Guru. Backend dan frontend disimulasikan dari aturan kode saat ini.',
+    target: {
+      nama: targetName,
+      unit: targetUnit,
+      kelas: targetKelas
+    },
+    jumlahBarisNamaSamaSemuaKonteks: rowsWithExactTargetName,
+    jumlahBarisNamaSamaDalamKonteks: sameContextRows.length,
+    jumlahMasterKonservatifDalamKonteks: sameContextStrictMasters.length,
+    jumlahKandidatDaftarAbsenFrontendDalamKonteks: sameContextFrontendCandidates.length,
+    namaAkanMunculDiDaftarAbsenDenganFilterFrontendSaatIni: frontendHasName,
+    jumlahBarisNamaSamaYangAkanDikirimBackend: backendIncludedTargetRows.length,
+    jumlahBarisAbsensiLegacyTypeKosongDalamKonteks: legacyBlankTypeAttendanceRows.length,
+    sumberPilihanKelas: {
+      TPQ: ['A', 'B', 'C'],
+      TKQ: ['A', 'B'],
+      PAUDQU: ['A', 'B'],
+      Bimbel: ['Calistung', 'B. Inggris', 'Matematika']
+    },
+    rincianDalamKonteks: sameContextRows,
+    namaSamaKonteksLain: sameNameRows.filter(function(row) {
+      return !row.konteksSamaPersis;
+    }).slice(0, 15)
+  };
+
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
 function applyIdentityMigrationV56(confirmation) {
   if (String(confirmation || '') !== 'SETUJUI_MIGRASI_IDENTITAS_V56') {
     return { ok: false, error: 'KONFIRMASI_DIBUTUHKAN', message: 'Gunakan token SETUJUI_MIGRASI_IDENTITAS_V56 setelah memeriksa preview.' };
