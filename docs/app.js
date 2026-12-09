@@ -10,6 +10,7 @@ let recordsKategori = [];
 let recordsFoto = [];
 let recordsPencapaian = [];
 let recordsAbsensiGuru = [];
+let studentIdentityContexts = {};
 let dataReady = false;
 let editingRuleId = null;
 let editingRecord = null;
@@ -310,7 +311,7 @@ window.skipOnboarding = function() {
   document.getElementById('onboarding-overlay').classList.add('is-hidden');
 };
 
-window.getTunggakan = function(childName, unit) {
+window.getTunggakan = function(childName, unit, financeRowsOverride) {
   const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const d = new Date();
   const cMonth = d.getMonth();
@@ -321,7 +322,8 @@ window.getTunggakan = function(childName, unit) {
   let totalTagihanTambahan = 0;
   let totalPelunasanTambahan = 0;
   const rincianTambahan = [];
-  const cKeu = recordsKeu.filter(function(r) { return r.child_name === childName; });
+  const financeSource = Array.isArray(financeRowsOverride) ? financeRowsOverride : recordsKeu;
+  const cKeu = financeSource.filter(function(r) { return r.child_name === childName; });
 
   cKeu.forEach(function(r) {
     const kat = (r.kategori || '').trim();
@@ -814,6 +816,7 @@ window.logout = function() {
   recordsFoto = [];
   recordsPencapaian = [];
   recordsAbsensiGuru = [];
+  studentIdentityContexts = {};
   activeUser = {};
   appKontakWali = {};
   document.getElementById('bottom-nav').classList.remove('visible');
@@ -838,6 +841,7 @@ const handler = {
     recordsFoto = payload.fotoSantri || [];
     recordsPencapaian = payload.pencapaian || [];
     recordsAbsensiGuru = payload.absensiGuru || [];
+    studentIdentityContexts = payload.studentContexts || {};
     if (payload.kontakWali) appKontakWali = payload.kontakWali;
     dataReady = true;
     const absenScreen = document.getElementById('absen-screen');
@@ -4017,7 +4021,7 @@ function loadStudentProfileData() {
     : null;
 
   function buildProfilesFromCurrentState() {
-    studentProfilesCache = window.StudentProfileTools.buildProfiles(records, linkedNames);
+    studentProfilesCache = window.StudentProfileTools.buildProfiles(records, linkedNames, studentIdentityContexts);
     activeStudentProfileKey = '';
     renderStudentProfileOptions();
 
@@ -4096,8 +4100,8 @@ function renderStudentProfileDetail() {
   });
 
   const canShowLegacyFinance = !profile.legacyLinkAmbiguous && !profile.identityNeedsReview;
-  const debt = profile.unit && canShowLegacyFinance
-    ? window.getTunggakan(profile.name, profile.unit)
+  const debt = !profile.multiContext && profile.unit && canShowLegacyFinance
+    ? window.getTunggakan(profile.name, profile.unit, finance)
     : { total: 0, missing: [] };
 
   const recentAcademic = academic.filter(function(row) { return !!row.type; })
@@ -4164,11 +4168,13 @@ function renderStudentProfileDetail() {
   const identityLabel = profile.student_id
     ? 'ID Santri: ' + profile.student_id
     : 'ID permanen belum diterapkan';
-  const debtLine = canShowLegacyFinance
-    ? '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Perkiraan tagihan tersisa: Rp ' +
-      (Number(debt.total) || 0).toLocaleString('id-ID') +
-      (debt.missing && debt.missing.length ? ' · ' + escapeHtml(debt.missing.join(', ')) : '') + '</p>'
-    : '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Tagihan belum ditampilkan karena identitas histori lama perlu diverifikasi.</p>';
+  const debtLine = profile.multiContext
+    ? '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Tagihan tidak dijumlahkan otomatis karena santri terdaftar di beberapa unit/kelas. Periksa kewajiban pada masing-masing konteks agar pembayaran satu program tidak menutupi tagihan program lain.</p>'
+    : canShowLegacyFinance
+      ? '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Perkiraan tagihan tersisa: Rp ' +
+        (Number(debt.total) || 0).toLocaleString('id-ID') +
+        (debt.missing && debt.missing.length ? ' · ' + escapeHtml(debt.missing.join(', ')) : '') + '</p>'
+      : '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Tagihan belum ditampilkan karena identitas histori lama perlu diverifikasi.</p>';
 
   body.innerHTML = warning +
     '<div class="rounded-2xl border p-4 flex items-center gap-3" style="background:var(--card);border-color:var(--border)">' +
