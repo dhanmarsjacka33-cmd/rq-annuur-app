@@ -299,7 +299,7 @@ function auditDetailBarisMasterSantriV56() {
       rincianBaris: rows
     };
   });
-  Logger.log(JSON.stringify(result, null, 2));
+  Logger.log(ringkas === true ? JSON.stringify(result) : JSON.stringify(result, null, 2));
   return result;
 }
 
@@ -3625,7 +3625,7 @@ function secureHandleRequestV55(e, method) {
  * Jalankan: auditInventarisIdentitasSantriV57()
  * Halaman berikutnya: auditInventarisIdentitasSantriV57(nextOffset, 15)
  */
-function auditInventarisIdentitasSantriV57(offset, limit) {
+function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
   var start = Math.max(0, Math.floor(Number(offset) || 0));
   var pageSize = Math.min(20, Math.max(1, Math.floor(Number(limit) || 15)));
   var ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -3906,6 +3906,23 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
 
   var page = allGroups.slice(start, start + pageSize);
   var nextOffset = start + page.length < allGroups.length ? start + page.length : null;
+  var dataOutput = ringkas === true ? page.map(function(item) {
+    return {
+      nama: item.nama,
+      variasiNama: item.variasiNama,
+      statusAudit: item.statusAudit,
+      studentIds: item.studentIds,
+      jumlahKonteks: item.jumlahKonteks,
+      konteks: item.konteks,
+      jumlahBarisMasterData: item.jumlahBarisMasterData,
+      jumlahBarisMasterSantri: item.jumlahBarisMasterSantri,
+      jumlahBarisAbsensiData: item.jumlahBarisAbsensiData,
+      jumlahBarisRiwayatData: item.jumlahBarisRiwayatData,
+      jumlahBarisTanpaKonteks: item.jumlahBarisTanpaKonteks,
+      jumlahRecordIdUnik: item.jumlahRecordIdUnik,
+      jumlahBarisPerSumber: item.jumlahBarisPerSumber
+    };
+  }) : page;
   var result = {
     ok: true,
     mode: 'READ_ONLY_STUDENT_IDENTITY_INVENTORY_V57',
@@ -3926,7 +3943,7 @@ function auditInventarisIdentitasSantriV57(offset, limit) {
     jumlahDitampilkan: page.length,
     nextOffset: nextOffset,
     totalKandidat: allGroups.length,
-    data: page
+    data: dataOutput
   };
 
   Logger.log(JSON.stringify(result, null, 2));
