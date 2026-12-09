@@ -1852,7 +1852,6 @@ function terapkanPemetaanManualSeptianV56(konfirmasi) {
       }
       output.push([currentId]);
     }
-    if (updatedCount) dataSheet.getRange(2, dataIdIndex + 1, output.length, 1).setValues(output);
 
     if (existingMasterRows.length === 1) {
       var masterRow = existingMasterRows[0];
