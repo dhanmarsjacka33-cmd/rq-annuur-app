@@ -292,7 +292,7 @@ function applyIdentityMigrationV56(confirmation) {
       if (!id && name && kind === 'student') {
         var key = identityNormalizeStudentKeyV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex]);
         id = key && maps.studentByKey[key];
-        if (!id) {
+        if (!id || id === '__CONFLICT__') {
           var nameKey = securityNormalizeNameV55(name);
           id = nameKey && maps.studentByName[nameKey];
           if (id === '__CONFLICT__') id = '';
@@ -334,7 +334,7 @@ function applyIdentityMigrationV56(confirmation) {
         if (!current && role === 'wali') {
           String(accountData[a][nameCol] || '').split(',').map(function(n) {
             var key = securityNormalizeNameV55(n);
-            if (key && maps.studentByName[key]) ids.push(maps.studentByName[key]);
+            if (key && maps.studentByName[key] && maps.studentByName[key] !== '__CONFLICT__' && ids.indexOf(maps.studentByName[key]) === -1) ids.push(maps.studentByName[key]);
           });
           if (ids.length) changed++;
           current = ids.join(',');
