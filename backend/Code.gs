@@ -4002,3 +4002,23 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
   Logger.log(JSON.stringify(result, null, 2));
   return result;
 }
+
+/**
+ * Wrapper tanpa parameter agar muncul pada menu Run Apps Script.
+ * Jalankan satu halaman per eksekusi untuk menghindari log terpotong.
+ */
+function jalankanAuditIdentitasSantriRingkasHalaman1V57() {
+  return auditInventarisIdentitasSantriV57(0, 15, true);
+}
+
+function jalankanAuditIdentitasSantriRingkasHalaman2V57() {
+  return auditInventarisIdentitasSantriV57(15, 15, true);
+}
+
+function jalankanAuditIdentitasSantriRingkasHalaman3V57() {
+  return auditInventarisIdentitasSantriV57(30, 15, true);
+}
+
+function jalankanAuditIdentitasSantriRingkasHalaman4V57() {
+  return auditInventarisIdentitasSantriV57(45, 15, true);
+}
