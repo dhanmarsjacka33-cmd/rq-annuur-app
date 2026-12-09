@@ -281,7 +281,7 @@ function applyIdentityMigrationV56(confirmation) {
     var values = sheet.getDataRange().getValues();
     var headers = values[0].map(function(h) { return String(h || '').trim(); });
     var idIndex = headers.indexOf(idHeader);
-    var nameIndex = headers.indexOf(kind === 'student' ? 'child_name' : 'guru');
+    var nameIndex = headers.indexOf(arguments.length > 3 && arguments[3] ? arguments[3] : (kind === 'student' ? 'child_name' : 'guru'));
     if (idIndex < 0 || nameIndex < 0) return 0;
     var unitIndex = headers.indexOf('unit'), classIndex = headers.indexOf('kelas');
     var output = [], count = 0;
@@ -295,6 +295,7 @@ function applyIdentityMigrationV56(confirmation) {
         if (!id) {
           var nameKey = securityNormalizeNameV55(name);
           id = nameKey && maps.studentByName[nameKey];
+          if (id === '__CONFLICT__') id = '';
         }
       } else if (!id && name && kind === 'teacher') {
         var teacherKey = identityNormalizeTeacherKeyV56(name);
@@ -314,7 +315,7 @@ function applyIdentityMigrationV56(confirmation) {
   updated.Pencapaian = fillIdColumn('Pencapaian', 'student_id', 'student');
   updated.AbsensiGuru = fillIdColumn('AbsensiGuru', 'guru_id', 'teacher');
   updated.RekapGaji = fillIdColumn('RekapGaji', 'guru_id', 'teacher');
-  updated.AkunGuru = fillIdColumn('Akun', 'guru_id', 'teacher');
+  updated.AkunGuru = fillIdColumn('Akun', 'guru_id', 'teacher', 'Nama_Terkait');
 
   var akun = ss.getSheetByName('Akun');
   if (akun && akun.getLastRow() > 1) {
