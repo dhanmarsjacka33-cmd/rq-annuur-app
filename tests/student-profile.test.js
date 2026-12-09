@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const appSource = fs.readFileSync('docs/app.js', 'utf8');
 const htmlSource = fs.readFileSync('docs/index.html', 'utf8');
 const serviceWorkerSource = fs.readFileSync('docs/sw.js', 'utf8');
+const backendSource = fs.readFileSync('backend/Code.gs', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildProfiles, selectRows, normalizeName } = require('../docs/student-profile.js');
@@ -73,6 +74,52 @@ test('daftar tertaut kosong menghasilkan nol profil, bukan seluruh santri', () =
   assert.equal(profiles.length, 0);
 });
 
+
+test('identitas lintas konteks memakai contexts_json dan menolak baris tanpa student_id', () => {
+  const [profile] = buildProfiles([
+    { child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', type: '', student_id: 'SID_1' },
+    // Baris absensi bertipe kosong bukan master tambahan.
+    { child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', type: '', attendance_type: 'murid', attendance_status: 'Hadir', student_id: 'SID_1' }
+  ], null, {
+    SID_1: ['tpq|a', 'tkq|b']
+  });
+
+  assert.equal(profile.student_id, 'SID_1');
+  assert.equal(profile.masterRows, 1);
+  assert.equal(profile.multiContext, true);
+  assert.deepEqual(profile.contexts.sort(), ['tkq|b', 'tpq|a']);
+
+  const financeRows = [
+    { record_id: 'keu-linked-a', child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', student_id: 'SID_1' },
+    { record_id: 'keu-linked-b', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: 'SID_1' },
+    // Tiga transaksi yang sengaja dibiarkan tanpa ID tidak boleh tersambung
+    // walaupun nama dan salah satu konteksnya cocok.
+    { record_id: 'keu-unlinked', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' }
+  ];
+  assert.deepEqual(
+    selectRows(profile, financeRows).map(row => row.record_id),
+    ['keu-linked-a', 'keu-linked-b']
+  );
+  assert.equal(selectRows(profile, [
+    { child_name: 'Septian Sugiharto', url: 'https://drive.google.com/file/d/legacy' }
+  ], true).length, 0);
+});
+
+test('baris absensi bertipe kosong tidak dibangun sebagai master profil', () => {
+  const profiles = buildProfiles([
+    { child_name: 'Arthiara Nadeera Aura Rizky', unit: 'TPQ', kelas: 'C',
+      type: '', attendance_type: 'murid', attendance_status: 'Hadir' }
+  ]);
+  assert.equal(profiles.length, 0);
+});
+
+test('backend hanya mengirim metadata konteks Wali untuk student_id yang lolos filter', () => {
+  assert.match(backendSource, /res\.studentContexts\s*=\s*identityBuildLookupMapsV56\(ss\)\.studentContexts/);
+  assert.match(backendSource, /var visibleStudentContexts\s*=\s*\{\}/);
+  assert.match(backendSource, /state\.studentContexts\s*=\s*visibleStudentContexts/);
+  assert.match(backendSource, /state\.studentContexts\s*=\s*\{\}/);
+});
+
 test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () => {
   assert.match(appSource, /window\.StudentProfileTools\s*\?\s*window\.StudentProfileTools\.normalizeName/);
   assert.ok(htmlSource.includes('id="student-profile-screen"'));
@@ -81,6 +128,8 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
   const appScript = htmlSource.indexOf('<script src="app.js"></script>');
   assert.ok(profileScript >= 0 && appScript > profileScript);
   assert.match(appSource, /function loadStudentProfileData\(\)/);
+  assert.match(appSource, /buildProfiles\(records, linkedNames, studentIdentityContexts\)/);
+  assert.match(appSource, /profile\.multiContext/);
   assert.match(appSource, /function renderStudentProfileDetail\(\)/);
   assert.match(appSource, /window\.openStudentProfile\s*=\s*function/);
   assert.match(appSource, /document\.getElementById\('open-profile'\)\.addEventListener/);
@@ -101,7 +150,7 @@ test('semua halaman memakai native document scrolling, bukan nested scroll conta
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.ok(serviceWorkerSource.includes("mutabaah-v2.1-native-scroll"));
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.2-profile-identity-context"));
   assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
   assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));

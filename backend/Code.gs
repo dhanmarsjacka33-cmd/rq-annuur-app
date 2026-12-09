@@ -2516,6 +2516,8 @@ function getAllAppState(payload) {
   }
 
   const res = {};
+  // Metadata konteks dibaca dari MasterSantri; tidak ada sheet yang diubah.
+  res.studentContexts = identityBuildLookupMapsV56(ss).studentContexts || {};
   res.data = fetchData('Data', false, null, null, false);
   res.masterKategori = fetchSimple('MasterKategori');
   res.fotoSantri = fetchSimple('FotoSantri');
@@ -3417,6 +3419,19 @@ function securitySafeAppStateV55(payload, session) {
     state.absensiGuru = [];
     state.logAktivitas = [];
     state.kontakWali = {};
+
+    // Wali hanya menerima konteks untuk student_id yang sudah muncul pada
+    // data anak yang memang lolos filter akses akun tersebut.
+    var visibleStudentContexts = {};
+    (state.data || []).forEach(function (row) {
+      var id = String(row.student_id || '').trim();
+      var contexts = id && state.studentContexts ? state.studentContexts[id] : null;
+      if (id && Array.isArray(contexts)) visibleStudentContexts[id] = contexts.slice();
+    });
+    state.studentContexts = visibleStudentContexts;
+  } else if (role === 'guru') {
+    // Profil Santri tidak tersedia bagi Guru; jangan kirim metadata identitas.
+    state.studentContexts = {};
   }
   return state;
 }
