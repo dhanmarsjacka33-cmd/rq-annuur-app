@@ -22,6 +22,42 @@ function normalizeName(value) {
     .trim();
 }
 
+
+test('alias santri yang dikonfirmasi digabungkan secara eksplisit tanpa fuzzy matching', () => {
+  const code = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityNormalizeTeacherKeyV56');
+  const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeStudentKeyV56;')(normalizeName);
+  assert.equal(identity('AL-HAZYF YUSUF FIRDAUS'), identity('Alhazyf Yusuf Firdaus'));
+  assert.equal(identity('MUHAMMAD ABIDZAR AL-GHIFARI'), identity('Muhammad Abidzar Alghifari'));
+  assert.notEqual(identity('Adhinata Prasetya Azhari'), identity('Adhitama Prasetya Azhari'));
+  assert.notEqual(identity('Muhammad Arkan Al-Buchory'), identity('Muhammad Arkan Albuchory'));
+});
+
+test('konfirmasi identitas lintas konteks mencakup semua keputusan eksplisit pengguna', () => {
+  const registry = section(backend, 'function identityConfirmedContextsV58()', 'function auditInventarisIdentitasSantriV57(');
+  const api = new Function(registry + '; return identityConfirmedContextsV58;')();
+  const confirmed = api();
+  assert.deepEqual(confirmed['abyan reyno safaraz'], ['paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['adhinata prasetya azhari'], ['paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['alesha mehrunisa wasifa'], ['paudqu|a', 'tkq|a']);
+  assert.deepEqual(confirmed['al hazyf yusuf firdaus'], ['tpq|b']);
+  assert.deepEqual(confirmed['muhammad abidzar al ghifari'], ['paudqu|a', 'tkq|a']);
+});
+
+test('pratinjau khusus Muhammad Arsha memeriksa semua sheet relevan dan tetap read-only', () => {
+  const audit = section(backend, 'function auditPratinjauProfilMuhammadArshaV58(', 'function jalankanAuditPratinjauProfilMuhammadArshaV58Halaman1()');
+  assert.ok(audit.includes("var targetName = 'Muhammad Arsha Alvarendra';"));
+  assert.ok(audit.includes("{ unit: 'Bimbel', kelas: 'Calistung' }"));
+  assert.ok(audit.includes("{ unit: 'TKQ', kelas: 'B' }"));
+  assert.ok(audit.includes("var sheetNames = ['Data', 'KeuanganSantri', 'MasterSantri', 'FotoSantri', 'Pencapaian'];"));
+  assert.ok(audit.includes('identityReadRowsV56(ss, name)'));
+  assert.ok(audit.includes('barisMasterDataPerluDibuat'));
+  assert.ok(audit.includes('contohStrukturMasterDataPerKonteks'));
+  assert.ok(audit.includes('totalBarisDetail'));
+  assert.ok(audit.includes('nextOffset'));
+  assert.ok(audit.includes('READ_ONLY_SPECIAL_IDENTITY_PREVIEW_V58'));
+  assert.equal(/appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent|SpreadsheetApp\.flush/.test(audit), false);
+});
+
 test('skema identitas stabil tersedia untuk santri dan guru', () => {
   assert.match(backend, /initSheet\(ss, 'MasterSantri', \['student_id','nama','unit','kelas','status','contexts_json','created_at','updated_at'\]\)/);
   assert.match(backend, /initSheet\(ss, 'MasterGuru', \['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at'\]\)/);
