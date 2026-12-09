@@ -751,7 +751,7 @@ function getKalenderGuru(payload) {
   if (rows.length <= 1) return { sukses: true, data: [] };
   const h = rows[0];
   const timeZone = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta';
-  const iD = h.indexOf('date'), iG = h.indexOf('guru'), iS = h.indexOf('sesi');
+  const iD = h.indexOf('date'), iG = h.indexOf('guru'), iGId = h.indexOf('guru_id'), iS = h.indexOf('sesi');
   const iP1 = h.indexOf('posisi_1_peran'), iK1 = h.indexOf('posisi_1_kelas'), iT1 = h.indexOf('posisi_1_tarif');
   const iP2 = h.indexOf('posisi_2_peran'), iK2 = h.indexOf('posisi_2_kelas'), iT2 = h.indexOf('posisi_2_tarif');
   const iPu = h.indexOf('pengganti_untuk'), iPp = h.indexOf('pengganti_peran'), iPk = h.indexOf('pengganti_kelas'), iPt = h.indexOf('pengganti_tarif');
@@ -761,10 +761,12 @@ function getKalenderGuru(payload) {
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)) continue;
+    const rowGuruId = iGId === -1 ? '' : String(rows[i][iGId] || '').trim();
+    const filterGuruId = String(payload.guru_id || '').trim();
+    if (filterGuruId && rowGuruId ? rowGuruId !== filterGuruId : (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF))) continue;
     if (mF && !rd.startsWith(mF)) continue;
     out.push({
-      date: rd, guru: rows[i][iG], sesi: rows[i][iS],
+      date: rd, guru: rows[i][iG], guru_id: iGId === -1 ? '' : rows[i][iGId], sesi: rows[i][iS],
       posisi_1: rows[i][iP1] ? { peran: rows[i][iP1], kelas: rows[i][iK1], tarif: rows[i][iT1] } : null,
       posisi_2: rows[i][iP2] ? { peran: rows[i][iP2], kelas: rows[i][iK2], tarif: rows[i][iT2] } : null,
       pengganti: rows[i][iPu] ? { untuk: rows[i][iPu], peran: rows[i][iPp], kelas: rows[i][iPk], tarif: rows[i][iPt] } : null,
@@ -786,14 +788,16 @@ function getRekapGaji(payload) {
   const iP1 = h.indexOf('posisi_1_peran'), iK1 = h.indexOf('posisi_1_kelas'), iT1 = h.indexOf('posisi_1_tarif');
   const iP2 = h.indexOf('posisi_2_peran'), iK2 = h.indexOf('posisi_2_kelas'), iT2 = h.indexOf('posisi_2_tarif');
   const iPu = h.indexOf('pengganti_untuk'), iPp = h.indexOf('pengganti_peran'), iPk = h.indexOf('pengganti_kelas'), iPt = h.indexOf('pengganti_tarif');
-  const gF = payload.guru || '', sD = payload.startDate || '', eD = payload.endDate || '';
+  const iGId = h.indexOf('guru_id');
+  const gF = payload.guru || '', gId = String(payload.guru_id || '').trim(), sD = payload.startDate || '', eD = payload.endDate || '';
   const perPosisi = {};
   const sesiDetail = [];
   let totalSesi = 0, totalFee = 0;
   for (let i = 1; i < rows.length; i++) {
     const rd = normalizeAbsensiDateV55(rows[i][iD], timeZone);
     if (!rd) continue;
-    if (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)) continue;
+    const rowGuruId = iGId === -1 ? '' : String(rows[i][iGId] || '').trim();
+    if (gId && rowGuruId ? rowGuruId !== gId : (gF && normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF))) continue;
     if (sD && rd < sD) continue;
     if (eD && rd > eD) continue;
     totalSesi++;
@@ -962,9 +966,12 @@ function getAllAppState(payload) {
   } else if (role === 'guru') {
     res.keuSantri = [];
     res.bukuKas = [];
-    const gName = securityNormalizeNameV55(payload.guru || '');
+    const gName = normalizeTeacherIdentityV55(payload.guru || '');
+    const gId = String(payload.guru_id || '').trim();
     res.absensiGuru = fetchSimple('AbsensiGuru').filter(function(a) {
-      return securityNormalizeNameV55(a.guru || '') === gName;
+      var rowId = String(a.guru_id || '').trim();
+      if (gId && rowId) return rowId === gId;
+      return normalizeTeacherIdentityV55(a.guru || '') === gName;
     });
     res.kontakWali = {};
   } else {
@@ -1787,7 +1794,9 @@ function securitySafeAppStateV55(payload, session) {
   var safePayload = Object.assign({}, payload, {
     role: role,
     names: role === 'wali' ? (children.length ? children : ['__NO_LINKED_STUDENT__']) : [],
-    guru: role === 'guru' ? (session.nama_terkait || session.username) : ''
+    guru: role === 'guru' ? (session.nama_terkait || session.username) : '',
+    guru_id: role === 'guru' ? (session.guru_id || '') : '',
+    student_ids: role === 'wali' ? (session.student_ids || '') : ''
   });
   var state = getAllAppState(safePayload);
 
@@ -1948,7 +1957,10 @@ function secureHandleRequestV55(e, method) {
       case 'getKalenderGuru': {
         if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var kalenderPayload = Object.assign({}, payload);
-        if (session.role === 'guru') kalenderPayload.guru = session.nama_terkait || session.username;
+        if (session.role === 'guru') {
+          kalenderPayload.guru = session.nama_terkait || session.username;
+          kalenderPayload.guru_id = session.guru_id || '';
+        }
         result = getKalenderGuru(kalenderPayload);
         break;
       }
