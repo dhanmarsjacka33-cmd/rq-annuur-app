@@ -152,3 +152,13 @@ test('audit keterkaitan membedakan riwayat nama-konteks dari tautan ID langsung'
   assert.match(audit, /nameKey\(row\.child_name\) === key/);
   assert.match(audit, /contextKey\(row\) === ctx/);
 });
+
+
+test('preview identitas tidak menganggap absensi bertipe kosong sebagai baris master', () => {
+  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function auditDetailBarisMasterSantriV56()');
+  assert.match(preview, /attendance_type/);
+  assert.match(preview, /attendance_status/);
+  assert.match(preview, /var isStudentMaster/);
+  assert.match(preview, /Data absensi/);
+  assert.match(preview, /if \(isStudentMaster\) addStudent\(r, 'Data master'\)/);
+});
