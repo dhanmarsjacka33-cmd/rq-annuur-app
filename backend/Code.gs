@@ -275,9 +275,13 @@ function applyIdentityMigrationV56(confirmation) {
     }
     var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
     studentIds[item.key] = id;
-    newStudentRows.push([id, item.name, item.unit, item.kelas, item.active ? 'aktif' : 'arsip', JSON.stringify(item.contexts), now, now]);
+    newStudentRows.push({ student_id: id, nama: item.name, unit: item.unit, kelas: item.kelas, status: item.active ? 'aktif' : 'arsip', contexts_json: JSON.stringify(item.contexts), created_at: now, updated_at: now });
   });
-  if (newStudentRows.length) studentSheet.getRange(studentSheet.getLastRow() + 1, 1, newStudentRows.length, 7).setValues(newStudentRows);
+  if (newStudentRows.length) {
+    var studentHeaders = studentSheet.getRange(1, 1, 1, studentSheet.getLastColumn()).getValues()[0].map(function(h) { return String(h || '').trim(); });
+    var studentValues = newStudentRows.map(function(item) { return studentHeaders.map(function(h) { return item[h] !== undefined ? item[h] : ''; }); });
+    studentSheet.getRange(studentSheet.getLastRow() + 1, 1, studentValues.length, studentHeaders.length).setValues(studentValues);
+  }
 
   var existingGuruMaps = identityBuildLookupMapsV56(ss);
   var guruSheet = ss.getSheetByName('MasterGuru');
