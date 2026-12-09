@@ -45,17 +45,17 @@ test('konfirmasi identitas lintas konteks mencakup semua keputusan eksplisit pen
 
 test('pratinjau khusus Muhammad Arsha memeriksa semua sheet relevan dan tetap read-only', () => {
   const audit = section(backend, 'function auditPratinjauProfilMuhammadArshaV58(', 'function jalankanAuditPratinjauProfilMuhammadArshaV58Halaman1()');
-  assert.match(audit, /Muhammad Arsha Alvarendra/);
-  assert.match(audit, /Bimbel.*Calistung/);
-  assert.match(audit, /TKQ.*B/);
-  assert.match(audit, /sheetNames = \\['Data', 'KeuanganSantri', 'MasterSantri', 'FotoSantri', 'Pencapaian'\\]/);
-  assert.match(audit, /identityReadRowsV56\\(ss, name\\)/);
-  assert.match(audit, /barisMasterDataPerluDibuat/);
-  assert.match(audit, /contohStrukturMasterDataPerKonteks/);
-  assert.match(audit, /totalBarisDetail/);
-  assert.match(audit, /nextOffset/);
-  assert.match(audit, /READ_ONLY_SPECIAL_IDENTITY_PREVIEW_V58/);
-  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent|SpreadsheetApp\\.flush/);
+  assert.ok(audit.includes("var targetName = 'Muhammad Arsha Alvarendra';"));
+  assert.ok(audit.includes("{ unit: 'Bimbel', kelas: 'Calistung' }"));
+  assert.ok(audit.includes("{ unit: 'TKQ', kelas: 'B' }"));
+  assert.ok(audit.includes("var sheetNames = ['Data', 'KeuanganSantri', 'MasterSantri', 'FotoSantri', 'Pencapaian'];"));
+  assert.ok(audit.includes('identityReadRowsV56(ss, name)'));
+  assert.ok(audit.includes('barisMasterDataPerluDibuat'));
+  assert.ok(audit.includes('contohStrukturMasterDataPerKonteks'));
+  assert.ok(audit.includes('totalBarisDetail'));
+  assert.ok(audit.includes('nextOffset'));
+  assert.ok(audit.includes('READ_ONLY_SPECIAL_IDENTITY_PREVIEW_V58'));
+  assert.equal(/appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent|SpreadsheetApp\.flush/.test(audit), false);
 });
 
 test('skema identitas stabil tersedia untuk santri dan guru', () => {
