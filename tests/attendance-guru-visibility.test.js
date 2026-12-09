@@ -62,6 +62,18 @@ test('pencocokan nama guru mempertahankan perbedaan gelar akademik', () => {
   assert.doesNotMatch(key, /s\\.?pd|m\\.?pd/i);
 });
 
+test('Sifa Fauziah dengan variasi gelar diperlakukan sebagai satu orang pada frontend', () => {
+  const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
+  assert.match(key, /sifaBase === 'sifa fauziah'/);
+  assert.match(key, /return normalized/);
+  assert.match(frontend, /key === 'sifa fauziah' \? 'Sifa Fauziah' : rawLabel/);
+  assert.match(backend, /function normalizeTeacherIdentityV55\(value\)/);
+  const calendar = section(backend, 'function getKalenderGuru(payload)', 'function getRekapGaji(payload)');
+  const payroll = section(backend, 'function getRekapGaji(payload)', 'function getAllAppState(payload)');
+  assert.match(calendar, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
+  assert.match(payroll, /normalizeTeacherIdentityV55\(rows\[i\]\[iG\]\) !== normalizeTeacherIdentityV55\(gF\)/);
+});
+
 test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {
   assert.match(frontend, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
   assert.match(frontend, /attendanceDateKey\(a\.date\) === dateStr/);
