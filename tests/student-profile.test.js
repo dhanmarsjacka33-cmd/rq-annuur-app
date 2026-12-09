@@ -5,7 +5,7 @@ const serviceWorkerSource = fs.readFileSync('docs/sw.js', 'utf8');
 const backendSource = fs.readFileSync('backend/Code.gs', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildProfiles, selectRows, normalizeName } = require('../docs/student-profile.js');
+const { buildProfiles, selectRows, selectUnlinkedRows, normalizeName } = require('../docs/student-profile.js');
 
 test('normalisasi nama menangani tanda baca, aksen, dan awalan M.', () => {
   assert.equal(normalizeName('M. Fúlan'), 'muhammad fulan');
@@ -75,7 +75,7 @@ test('daftar tertaut kosong menghasilkan nol profil, bukan seluruh santri', () =
 });
 
 
-test('identitas lintas konteks memakai contexts_json dan menolak baris tanpa student_id', () => {
+test('identitas lintas konteks memakai contexts_json dan memisahkan transaksi lama tanpa ID', () => {
   const [profile] = buildProfiles([
     { child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', type: '', student_id: 'SID_1' },
     // Baris absensi bertipe kosong bukan master tambahan.
@@ -99,6 +99,12 @@ test('identitas lintas konteks memakai contexts_json dan menolak baris tanpa stu
   assert.deepEqual(
     selectRows(profile, financeRows).map(row => row.record_id),
     ['keu-linked-a', 'keu-linked-b']
+  );
+  // Transaksi tanpa ID tetap terlihat sebagai kandidat lama, tetapi terpisah
+  // dari transaksi yang sudah tertaut dan tidak masuk hitungan otomatis.
+  assert.deepEqual(
+    selectUnlinkedRows(profile, financeRows).map(row => row.record_id),
+    ['keu-unlinked']
   );
   assert.equal(selectRows(profile, [
     { child_name: 'Septian Sugiharto', url: 'https://drive.google.com/file/d/legacy' }
@@ -130,6 +136,8 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
   assert.match(appSource, /function loadStudentProfileData\(\)/);
   assert.match(appSource, /buildProfiles\(records, linkedNames, studentIdentityContexts\)/);
   assert.match(appSource, /profile\.multiContext/);
+  assert.match(appSource, /selectUnlinkedRows\(profile, recordsKeu\)/);
+  assert.match(appSource, /Riwayat transaksi lama belum tertaut/);
   assert.match(appSource, /function renderStudentProfileDetail\(\)/);
   assert.match(appSource, /window\.openStudentProfile\s*=\s*function/);
   assert.match(appSource, /document\.getElementById\('open-profile'\)\.addEventListener/);
