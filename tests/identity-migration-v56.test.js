@@ -1,0 +1,88 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const backend = fs.readFileSync(path.join(__dirname, '../backend/Code.gs'), 'utf8');
+
+function section(source, start, end) {
+  const i = source.indexOf(start);
+  assert.notEqual(i, -1, 'Missing section: ' + start);
+  const j = end ? source.indexOf(end, i + start.length) : source.length;
+  assert.notEqual(j, -1, 'Missing end section: ' + end);
+  return source.slice(i, j);
+}
+
+function normalizeName(value) {
+  return String(value || '').normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
+}
+
+test('skema identitas stabil tersedia untuk santri dan guru', () => {
+  assert.match(backend, /initSheet\(ss, 'MasterSantri', \['student_id','nama','unit','kelas','status','created_at','updated_at'\]\)/);
+  assert.match(backend, /initSheet\(ss, 'MasterGuru', \['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at'\]\)/);
+  assert.match(backend, /'student_id','guru_id'\]\);/);
+  assert.match(backend, /'guru_id','sesi'/);
+  assert.match(backend, /'student_ids'\]\);/);
+});
+
+test('identitas Sifa Fauziah dengan gelar berbeda dipetakan ke satu kunci', () => {
+  const code = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeTeacherKeyV56;')(normalizeName);
+  assert.equal(identity('Sifa Fauziah, S.Pd.'), 'sifa fauziah');
+  assert.equal(identity('Sifa Fauziah, S.Ag.'), 'sifa fauziah');
+  assert.equal(identity('Sifa Fauziah M.Pd'), 'sifa fauziah');
+  assert.equal(identity('Sifa Fauziah, S.Pd., M.Pd.'), 'sifa fauziah');
+});
+
+test('gelar guru lain tidak otomatis dihapus atau digabung', () => {
+  const code = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeTeacherKeyV56;')(normalizeName);
+  assert.notEqual(identity('Dewi, S.Pd.'), identity('Dewi, S.Ag.'));
+});
+
+test('student_id stabil saat santri berpindah unit atau kelas', () => {
+  const code = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeStudentKeyV56;')(normalizeName);
+  assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TPQ', 'B'));
+  assert.equal(identity('Alya', 'TPQ', 'A'), identity('Alya', 'TKQ', 'A'));
+});
+
+test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
+  const apply = section(backend, 'function applyIdentityMigrationV56', 'function checkAndInitSheets');
+  assert.match(apply, /if \(item\.ambiguous\)/);
+  assert.match(apply, /SETUJUI_MIGRASI_IDENTITAS_V56/);
+  assert.match(apply, /AkunGuru = fillIdColumn\('Akun', 'guru_id', 'teacher', 'Nama_Terkait'\)/);
+  assert.match(apply, /tidak dimigrasikan otomatis/);
+});
+
+test('pemetaan ID menolak kunci yang memiliki konflik', () => {
+  const attach = section(backend, 'function identityAttachIdsV56', '// Audit ini hanya membaca Spreadsheet');
+  const normalize = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const api = new Function('securityNormalizeNameV55', normalize + attach + '; return identityAttachIdsV56;')(normalizeName);
+  const result = api('Data', { child_name: 'Alya', unit: 'TPQ', kelas: 'A', guru: 'Sifa Fauziah, S.Pd.' }, {
+    studentByKey: { alya: '__CONFLICT__' },
+    studentByName: { alya: '__CONFLICT__' },
+    guruByKey: { 'sifa fauziah': 'GRU_123' }
+  });
+  assert.equal(result.student_id, undefined);
+  assert.equal(result.guru_id, 'GRU_123');
+});
+
+test('preview migrasi hanya membaca dan tidak menulis data', () => {
+  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function checkAndInitSheets()');
+  assert.match(preview, /mode: 'READ_ONLY_PREVIEW'/);
+  assert.match(preview, /identityReadRowsV56/);
+  assert.doesNotMatch(preview, /appendRow|setValue|setValues|deleteRow|insertSheet/);
+});
+
+test('penyimpanan baru dapat menghubungkan record dengan ID master yang sudah ada', () => {
+  assert.match(backend, /function identityBuildLookupMapsV56\(ss\)/);
+  assert.match(backend, /function identityAttachIdsV56\(sheetName, record, maps\)/);
+  assert.match(backend, /record = identityAttachIdsV56\(sheetName, record, identityBuildLookupMapsV56\(ss\)\)/);
+  assert.match(backend, /record = identityAttachIdsV56\(sheetName, record, identityMaps\)/);
+});
