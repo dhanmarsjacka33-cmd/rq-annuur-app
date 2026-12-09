@@ -1,5 +1,5 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.2-profile-identity-context';
+const CACHE = 'mutabaah-v2.3-legacy-finance-visible';
 const ASSETS = [
   './',
   './index.html',
