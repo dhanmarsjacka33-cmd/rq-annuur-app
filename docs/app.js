@@ -1753,6 +1753,15 @@ function attendanceTeacherKey(value) {
   return normalized;
 }
 
+// Label tampilan untuk satu guru yang alias gelarnya telah dikonfirmasi.
+function attendanceTeacherLabel(value) {
+  const raw = String(value || '').trim();
+  let base = raw;
+  const degree = /[,\\s]+(S\\.?Pd\\.?I?\\.?|M\\.?Pd\\.?I?\\.?|S\\.?Ag\\.?|S\\.?Kom\\.?|S\\.?Si\\.?|M\\.?Si\\.?|S\\.?E\\.?|M\\.?E\\.?|S\\.?Sos\\.?|M\\.?Sos\\.?|S\\.?Th\\.?I?\\.?|M\\.?Th\\.?I?\\.?|M\\.?Hum\\.?|S\\.?H\\.?|M\\.?H\\.?|S\\.?Psi\\.?|M\\.?Psi\\.?|S\\.?T\\.?|M\\.?T\\.? )\\s*$/i;
+  while (degree.test(base)) base = base.replace(degree, '');
+  return attendanceTeacherKey(base) === 'sifa fauziah' ? 'Sifa Fauziah' : normalizeName(raw);
+}
+
 // Gabungkan guru dari master/riwayat akademik DAN riwayat AbsensiGuru.
 // Ini menjaga guru lama tetap bisa dipilih untuk kalender dan penggajian.
 function getUniqueAbsensiGurus() {
