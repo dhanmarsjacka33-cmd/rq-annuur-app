@@ -294,3 +294,119 @@ test('student ID Septian berlaku hanya untuk TPQ A dan TKQ B', () => {
   assert.equal(api('Septian Sugiharto', 'TKQ', 'A', maps), '');
   assert.equal(api('Septian Sugiharto', '', '', maps), '');
 });
+
+
+test('daftar konfirmasi konteks mencakup Adiba dan Septian yang sudah disetujui', () => {
+  const registry = section(backend, 'function identityConfirmedContextsV58()', 'function auditInventarisIdentitasSantriV57(');
+  const confirmed = new Function(registry + '; return identityConfirmedContextsV58;')()();
+  assert.deepEqual(confirmed['adiba sabrina ghania'], ['bimbel|calistung', 'tpq|a']);
+  assert.deepEqual(confirmed['septian sugiharto'], ['tpq|a', 'tkq|b']);
+  assert.equal(confirmed['muhammad arsha alvarendra'], undefined);
+});
+
+test('fungsi pratinjau pembuatan ID V59 read-only dan hanya menulis identitas saat apply', () => {
+  const preview = section(backend, 'function previewPembuatanIdSantriV59(', 'function jalankanPratinjauPembuatanIdSantriV59()');
+  const apply = section(backend, 'function terapkanPembuatanIdSantriV59(', null);
+  assert.match(preview, /READ_ONLY_STUDENT_ID_CREATION_PREVIEW_V59/);
+  assert.match(preview, /identityBuildPembuatanIdSantriPlanV59/);
+  assert.doesNotMatch(preview, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent/);
+  assert.match(apply, /SETUJUI_PEMBUATAN_ID_SANTRI_V59/);
+  assert.ok(apply.includes("LockService.getScriptLock"));
+  assert.ok(apply.includes("fillApprovedRows('Data'"));
+  assert.ok(apply.includes("fillApprovedRows('KeuanganSantri'"));
+  assert.ok(!apply.includes("fillApprovedRows('FotoSantri'") && !apply.includes("fillApprovedRows('Pencapaian'") && !apply.includes("fillApprovedRows('Akun'"));
+  assert.doesNotMatch(apply, /deleteRow|deleteSheet|clearContent|insertSheet/);
+});
+
+test('pembuatan ID V59 melewati baris anomali Arsha yang telah ditandai', () => {
+  const anomalies = section(backend, 'function identityKnownAnomalyRowsV59()', 'function identityBuildPembuatanIdSantriPlanV59(');
+  assert.match(anomalies, /ID_1789707087164_407/);
+  assert.match(anomalies, /ID_1789707269617_8678/);
+  assert.match(anomalies, /ID_1790568880920_2365/);
+  assert.match(anomalies, /ID_1790568936145_4397/);
+  assert.match(anomalies, /ID_IUR_033/);
+  assert.match(anomalies, /ID_1787457310880_125920/);
+  assert.match(anomalies, /ID_IUR_046/);
+  assert.match(anomalies, /ID_1787457310969_138108/);
+  assert.match(anomalies, /ID_IUR_047/);
+  assert.match(anomalies, /ID_1787457310973_139994/);
+});
+
+test('pembuatan ID V59 tidak menggabungkan lintas konteks tanpa konfirmasi dan menolak konflik', () => {
+  const plan = section(backend, 'function identityBuildPembuatanIdSantriPlanV59(', 'function previewPembuatanIdSantriV59(');
+  assert.match(plan, /MULTI_KONTEKS_BELUM_DISETUJUI/);
+  assert.match(plan, /LEBIH_DARI_SATU_STUDENT_ID/);
+  assert.match(plan, /STUDENT_ID_DIPAKAI_NAMA_LAIN/);
+  assert.match(plan, /BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS/);
+  assert.match(plan, /RECORD_ID_BERULANG/);
+  assert.match(plan, /KONTEKS_DI_LUAR_PERSETUJUAN/);
+  assert.match(plan, /TIDAK_ADA_RIWAYAT_DATA_SANTRI/);
+});
+
+
+test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang dikonfirmasi saja', () => {
+  const headersData = ['record_id', 'date', 'unit', 'kelas', 'child_name', 'type', 'attendance_type', 'attendance_status', 'student_id'];
+  const data = [headersData,
+    ['M-A', '2026-01-01', 'TPQ', 'A', 'Alya Putri', '', '', '', ''],
+    ['H-A', '2026-01-02', 'TPQ', 'A', 'Alya Putri', 'Setoran Jilid', '', '', ''],
+    ['H-R', '2026-01-02', 'TPQ', 'C', 'Raka', 'Setoran Jilid', '', '', ''],
+    ['A-1', '2026-01-02', 'PAUDQU', 'A', 'Alesha Mehrunisa Wasifa', 'Setoran', '', '', ''],
+    ['A-2', '2026-01-03', 'TKQ', 'A', 'Alesha Mehrunisa Wasifa', 'Setoran', '', '', ''],
+    ['AR-B', '2026-01-02', 'Bimbel', 'Calistung', 'Muhammad Arsha Alvarendra', 'Setoran', '', '', ''],
+    ['AR-T', '2026-01-03', 'TKQ', 'B', 'Muhammad Arsha Alvarendra', 'Setoran', '', '', ''],
+    ['ID_1789707087164_407', '2026-01-03', 'Bimbel', 'Calistung', 'Muhammad Arsha Alvarendra', 'Absensi', 'murid', 'Alpha', ''],
+    ['B-1', '2026-01-02', 'TPQ', 'A', 'Bima', 'Setoran', '', '', ''],
+    ['B-2', '2026-01-03', 'TKQ', 'B', 'Bima', 'Setoran', '', '', ''],
+    ['C-1', '2026-01-01', 'TPQ', 'A', 'Citra', '', '', '', ''],
+    ['C-2', '2026-01-02', 'TPQ', 'A', 'Citra', '', '', '', ''],
+    ['D-1', '2026-01-02', 'TPQ', 'C', 'Dani', 'Setoran', '', '', 'STU_SHARED'],
+    ['E-1', '2026-01-02', 'TPQ', 'D', 'Eko', 'Setoran', '', '', 'STU_SHARED']
+  ];
+  const finance = [
+    ['record_id', 'date', 'unit', 'kelas', 'child_name', 'student_id'],
+    ['K-A', '2026-01-02', 'TPQ', 'A', 'Alya Putri', ''],
+    ['ID_IUR_033', '2026-01-02', 'Bimbel', 'Calistung', 'Muhammad Arsha Alvarendra', '']
+  ];
+  const master = [['student_id', 'nama', 'unit', 'kelas', 'status', 'contexts_json', 'created_at', 'updated_at']];
+  const media = [['record_id', 'child_name', 'student_id']];
+  function makeSheet(rows) {
+    return { getDataRange() { return { getValues() { return rows.map(row => row.slice()); } }; } };
+  }
+  const ss = {
+    getSheetByName(name) {
+      const rows = {
+        Data: data,
+        KeuanganSantri: finance,
+        MasterSantri: master,
+        FotoSantri: media,
+        Pencapaian: media
+      }[name];
+      return rows ? makeSheet(rows) : null;
+    }
+  };
+  const planCode = section(backend, 'function identityKnownAnomalyRowsV59()', 'function previewPembuatanIdSantriV59(');
+  const key = value => normalizeName(value);
+  const confirmed = {
+    'alesha mehrunisa wasifa': ['paudqu|a', 'tkq|a']
+  };
+  const buildPlan = new Function(
+    'identityNormalizeStudentKeyV56',
+    'identityConfirmedContextsV58',
+    planCode + '; return identityBuildPembuatanIdSantriPlanV59;'
+  )(key, () => confirmed);
+  const plan = buildPlan(ss);
+  assert.equal(plan.ok, true);
+  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 3);
+  assert.deepEqual(plan.eligible.map(item => item.key).sort(), [
+    'alesha mehrunisa wasifa', 'alya putri', 'raka'
+  ]);
+  assert.equal(plan.eligible.find(item => item.key === 'raka').masterAction, 'BUAT_MASTER_SANTRI');
+  assert.ok(plan.skippedGroups.some(item => item.nama === 'Muhammad Arsha Alvarendra' && item.alasan === 'MULTI_KONTEKS_BELUM_DISETUJUI'));
+  assert.ok(plan.skippedGroups.some(item => item.nama === 'Citra' && item.alasan === 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS'));
+  assert.ok(plan.skippedGroups.some(item => item.nama === 'Dani' && item.alasan === 'STUDENT_ID_DIPAKAI_NAMA_LAIN'));
+  assert.ok(plan.skippedGroups.some(item => item.nama === 'Eko' && item.alasan === 'STUDENT_ID_DIPAKAI_NAMA_LAIN'));
+  assert.ok(plan.skippedRecords.some(item => item.record_id === 'ID_1789707087164_407'));
+  assert.ok(plan.skippedRecords.some(item => item.record_id === 'ID_IUR_033'));
+  assert.equal(data[1][8], '');
+  assert.equal(master.length, 1);
+});
