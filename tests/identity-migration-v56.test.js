@@ -93,7 +93,7 @@ test('pemetaan ID menolak kunci yang memiliki konflik', () => {
 });
 
 test('preview migrasi hanya membaca dan tidak menulis data', () => {
-  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function checkAndInitSheets()');
+  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function applyIdentityMigrationV56(confirmation)');
   assert.match(preview, /mode: 'READ_ONLY_PREVIEW'/);
   assert.match(preview, /identityReadRowsV56/);
   assert.doesNotMatch(preview, /appendRow|setValue|setValues|deleteRow|insertSheet/);
