@@ -6,6 +6,7 @@ on:
       - 'backend/**'
       - 'docs/app.js'
       - 'tests/attendance-guru-visibility.test.js'
+      - 'tests/identity-migration-v56.test.js'
       - 'tests/backend-security-v55.test.js'
       - '.github/workflows/backend-security-tests.yml'
   push:
