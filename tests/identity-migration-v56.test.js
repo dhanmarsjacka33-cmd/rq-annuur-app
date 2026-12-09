@@ -175,3 +175,43 @@ test('audit visibilitas absensi Bendahara read-only meniru filter backend dan fr
   assert.match(audit, /roleSimulasi: 'bendahara'/);
   assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
 });
+
+
+test('audit pemetaan manual Adiba hanya membaca dua konteks yang telah dikonfirmasi', () => {
+  const audit = section(backend, 'function auditPemetaanManualAdibaV56()', 'function terapkanPemetaanManualAdibaV56(konfirmasi)');
+  assert.match(audit, /Adiba Sabrina Ghania/);
+  assert.match(audit, /Bimbel.*Calistung/);
+  assert.match(audit, /TPQ.*A/);
+  assert.match(audit, /READ_ONLY_MANUAL_IDENTITY_PREVIEW/);
+  assert.match(audit, /DATA_DI_LUAR_KONTEKS_DISETUJUI/);
+  assert.match(audit, /bisaDiterapkanDenganPersetujuanTerpisah/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
+});
+
+test('penerapan manual Adiba memerlukan token khusus dan tidak menghapus riwayat', () => {
+  const apply = section(backend, 'function terapkanPemetaanManualAdibaV56(konfirmasi)', 'function applyIdentityMigrationV56(confirmation)');
+  assert.match(apply, /SETUJUI_PEMETAAN_ADIBA_SABRINA_GHANIA_V56/);
+  assert.match(apply, /auditPemetaanManualAdibaV56\\(\\)/);
+  assert.match(apply, /fillApprovedContextIds\\('Data'\\)/);
+  assert.match(apply, /fillApprovedContextIds\\('KeuanganSantri'\\)/);
+  assert.match(apply, /barisMasterDataTidakDihapus: true/);
+  assert.match(apply, /keuanganDiLuarKonteksTidakDiubah: true/);
+  assert.match(apply, /fotoPencapaianDanAkunTidakDiubah: true/);
+  assert.doesNotMatch(apply, /deleteRow|deleteSheet|clearContent/);
+});
+
+test('student ID untuk identitas multi-konteks wajib memiliki unit dan kelas yang cocok', () => {
+  const normalize = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const resolver = section(backend, 'function identityResolveStudentIdV56', 'function identityAttachIdsV56');
+  const api = new Function('securityNormalizeNameV55', normalize + resolver + '; return identityResolveStudentIdV56;')(normalizeName);
+  const maps = {
+    studentByKey: { adiba: 'STU_ADIBA' },
+    studentByName: { adiba: 'STU_ADIBA' },
+    studentContexts: { STU_ADIBA: ['bimbel|calistung', 'tpq|a'] }
+  };
+  assert.equal(api('Adiba Sabrina Ghania', 'Bimbel', 'Calistung', maps), 'STU_ADIBA');
+  assert.equal(api('Adiba Sabrina Ghania', 'TPQ', 'A', maps), 'STU_ADIBA');
+  assert.equal(api('Adiba Sabrina Ghania', 'TPQ', 'B', maps), '');
+  assert.equal(api('Adiba Sabrina Ghania', '', '', maps), '');
+  assert.equal(api('Adiba Sabrina Ghania', 'Bimbel', '', maps), '');
+});
