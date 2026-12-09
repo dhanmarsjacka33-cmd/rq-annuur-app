@@ -338,7 +338,6 @@ function securityTeacherOwnsStudentRecordV55(record, session) {
   var headers = securityHeaderMapV55(rows[0]);
   var iType = headers.type, iChild = headers.child_name, iStudentId = headers.student_id, iUnit = headers.unit, iKelas = headers.kelas;
   if ([iType, iChild, iUnit, iKelas].some(function (i) { return i === undefined; })) return false;
-  var targetName = securityNormalizeNameV55(record.child_name);
   for (var i = 1; i < rows.length; i++) {
     if (String(rows[i][iType] || '').trim()) continue;
     if (!securityStudentIdentityMatchesV56(iStudentId === undefined ? '' : rows[i][iStudentId], rows[i][iChild], record)) continue;
@@ -401,13 +400,14 @@ function securityFilterTeacherDataV55(state, session) {
     return id ? !!allowedStudentIds[id] : !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   state.pencapaian = (state.pencapaian || []).filter(function (row) {
-    return !!allowedStudents[securityNormalizeNameV55(row.child_name)];
+    var id = String(row.student_id || '').trim();
+    return id ? !!allowedStudentIds[id] : !!allowedStudents[securityNormalizeNameV55(row.child_name)];
   });
   return state;
 }
 
 function securityTeacherOwnsExistingRecordV55(sheetName, record, session) {
-  if (!record || !session || !session.nama_terkait) return false;
+  if (!record || !session || (!session.nama_terkait && !session.guru_id)) return false;
   var targetId = String(record.record_id || record.__backendId || '');
   if (!targetId) return false;
   var sheet = SpreadsheetApp.openByUrl(SHEET_URL).getSheetByName(sheetName);
