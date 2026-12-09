@@ -1946,6 +1946,20 @@ function terapkanPemetaanManualSeptianV56(konfirmasi) {
 }
 
 
+
+/** Wrapper untuk menampilkan hasil audit di Execution log Apps Script. */
+function jalankanAuditPemetaanManualAdibaV56() {
+  var result = auditPemetaanManualAdibaV56();
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
+function jalankanAuditPemetaanManualSeptianV56() {
+  var result = auditPemetaanManualSeptianV56();
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   let akun = ss.getSheetByName('Akun');
