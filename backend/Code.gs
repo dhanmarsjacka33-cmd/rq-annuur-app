@@ -3955,28 +3955,34 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
 
   var page = allGroups.slice(start, start + pageSize);
   var nextOffset = start + page.length < allGroups.length ? start + page.length : null;
-  var dataOutput = ringkas === true ? page.map(function(item) {
+  var compact = ringkas === true;
+  var compactData = page.map(function(item) {
     return {
       nama: item.nama,
-      variasiNama: item.variasiNama,
-      statusAudit: item.statusAudit,
-      rekomendasiPengelompokan: item.rekomendasiPengelompokan,
-      namaPersisSamaPadaSemuaKonteks: item.namaPersisSamaPadaSemuaKonteks,
-      jumlahLembagaBerbeda: item.jumlahLembagaBerbeda,
-      konfirmasiKonteksOlehPengguna: item.konfirmasiKonteksOlehPengguna,
-      studentIds: item.studentIds,
-      jumlahKonteks: item.jumlahKonteks,
-      konteks: item.konteks,
-      jumlahBarisMasterData: item.jumlahBarisMasterData,
-      jumlahBarisMasterSantri: item.jumlahBarisMasterSantri,
-      jumlahBarisAbsensiData: item.jumlahBarisAbsensiData,
-      jumlahBarisRiwayatData: item.jumlahBarisRiwayatData,
-      jumlahBarisTanpaKonteks: item.jumlahBarisTanpaKonteks,
-      jumlahRecordIdUnik: item.jumlahRecordIdUnik,
-      jumlahBarisPerSumber: item.jumlahBarisPerSumber
+      status: item.statusAudit,
+      rekomendasi: item.rekomendasiPengelompokan,
+      namaSamaDiSemuaLembaga: item.namaPersisSamaPadaSemuaKonteks,
+      konteks: item.konteks.map(function(context) { return context.konteks; }),
+      studentId: item.studentIds.length ? item.studentIds.join(',') : '-',
+      barisMaster: item.jumlahBarisMasterData,
+      absensi: item.jumlahBarisAbsensiData,
+      riwayat: item.jumlahBarisRiwayatData,
+      keuangan: item.jumlahBarisPerSumber.KeuanganSantri || 0,
+      sudahDikonfirmasi: item.konfirmasiKonteksOlehPengguna.length > 0
     };
-  }) : page;
-  var result = {
+  });
+  var result = compact ? {
+    ok: true,
+    mode: 'READ_ONLY_STUDENT_IDENTITY_INVENTORY_V57_COMPACT',
+    spreadsheetDiubah: false,
+    idDibuatAtauDiubah: false,
+    counts: counts,
+    offset: start,
+    limit: pageSize,
+    nextOffset: nextOffset,
+    totalKandidat: allGroups.length,
+    data: compactData
+  } : {
     ok: true,
     mode: 'READ_ONLY_STUDENT_IDENTITY_INVENTORY_V57',
     spreadsheetDiubah: false,
@@ -3996,10 +4002,10 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
     jumlahDitampilkan: page.length,
     nextOffset: nextOffset,
     totalKandidat: allGroups.length,
-    data: dataOutput
+    data: page
   };
 
-  Logger.log(JSON.stringify(result, null, 2));
+  Logger.log(compact ? JSON.stringify(result) : JSON.stringify(result, null, 2));
   return result;
 }
 
