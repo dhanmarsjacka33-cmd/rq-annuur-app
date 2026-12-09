@@ -185,6 +185,8 @@ test('audit pemetaan manual Adiba hanya membaca dua konteks yang telah dikonfirm
   assert.match(audit, /READ_ONLY_MANUAL_IDENTITY_PREVIEW/);
   assert.match(audit, /DATA_DI_LUAR_KONTEKS_DISETUJUI/);
   assert.match(audit, /bisaDiterapkanDenganPersetujuanTerpisah/);
+  assert.match(audit, /baseContext = contextKey\(row\)/);
+  assert.match(audit, /KOLOM_WAJIB_TIDAK_DITEMUKAN/);
   assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
 });
 
@@ -225,6 +227,8 @@ test('audit pemetaan manual Septian membatasi dua konteks yang dikonfirmasi dan 
   assert.match(audit, /READ_ONLY_MANUAL_IDENTITY_PREVIEW/);
   assert.match(audit, /jumlahTransaksiKeuanganBernamaSamaTidakDitautkan/);
   assert.match(audit, /DATA_DI_LUAR_KONTEKS_DISETUJUI/);
+  assert.match(audit, /KOLOM_WAJIB_TIDAK_DITEMUKAN/);
+  assert.match(audit, /studentIdsKeuanganTidakDitautkan/);
   assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
 });
 
