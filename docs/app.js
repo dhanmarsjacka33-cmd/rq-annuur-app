@@ -176,9 +176,8 @@ function getUniqueActiveGurus() {
   records.forEach(function(r) {
     if (!r || String(r.type || '').trim() !== '') return;
     if (!r.child_name || !r.unit || !r.kelas || !r.guru) return;
-    const rawLabel = formatStandardName(String(r.guru).trim());
-    const key = attendanceTeacherKey(rawLabel);
-    const label = key === 'sifa fauziah' ? 'Sifa Fauziah' : rawLabel;
+    const key = attendanceTeacherKey(r.guru);
+    const label = attendanceTeacherLabel(r.guru);
     if (key && !map.has(key)) map.set(key, label);
   });
   return Array.from(map.values()).sort(function(a, b) { return a.localeCompare(b, 'id'); });
@@ -1746,7 +1745,7 @@ function attendanceTeacherKey(value) {
 
   // Alias eksplisit: pengguna memastikan semua variasi gelar atas nama
   // Sifa Fauziah merujuk pada satu orang yang sama.
-  const sifaBase = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m)|amd))+$/g, '').trim();
+  const sifaBase = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
   if (sifaBase === 'sifa fauziah') return 'sifa fauziah';
 
   // Nama guru lain tetap mempertahankan gelar agar tidak salah digabung.
@@ -1756,10 +1755,9 @@ function attendanceTeacherKey(value) {
 // Label tampilan untuk satu guru yang alias gelarnya telah dikonfirmasi.
 function attendanceTeacherLabel(value) {
   const raw = String(value || '').trim();
-  let base = raw;
-  const degree = /[,\\s]+(S\\.?Pd\\.?I?\\.?|M\\.?Pd\\.?I?\\.?|S\\.?Ag\\.?|S\\.?Kom\\.?|S\\.?Si\\.?|M\\.?Si\\.?|S\\.?E\\.?|M\\.?E\\.?|S\\.?Sos\\.?|M\\.?Sos\\.?|S\\.?Th\\.?I?\\.?|M\\.?Th\\.?I?\\.?|M\\.?Hum\\.?|S\\.?H\\.?|M\\.?H\\.?|S\\.?Psi\\.?|M\\.?Psi\\.?|S\\.?T\\.?|M\\.?T\\.? )\\s*$/i;
-  while (degree.test(base)) base = base.replace(degree, '');
-  return attendanceTeacherKey(base) === 'sifa fauziah' ? 'Sifa Fauziah' : normalizeName(raw);
+  return attendanceTeacherKey(raw) === 'sifa fauziah'
+    ? 'Sifa Fauziah'
+    : formatStandardName(raw);
 }
 
 // Gabungkan guru dari master/riwayat akademik DAN riwayat AbsensiGuru.
@@ -1769,9 +1767,8 @@ function getUniqueAbsensiGurus() {
   const names = records.map(function(r) { return r && r.guru ? r.guru : ''; })
     .concat(recordsAbsensiGuru.map(function(r) { return r && r.guru ? r.guru : ''; }));
   names.forEach(function(name) {
-    const rawLabel = formatStandardName(String(name || '').trim());
-    const key = attendanceTeacherKey(rawLabel);
-    const label = key === 'sifa fauziah' ? 'Sifa Fauziah' : rawLabel;
+    const key = attendanceTeacherKey(name);
+    const label = attendanceTeacherLabel(name);
     if (key && !map.has(key)) map.set(key, label);
   });
   return Array.from(map.values()).sort(function(x, y) { return x.localeCompare(y, 'id'); });
