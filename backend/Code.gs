@@ -1803,9 +1803,7 @@ function securitySafeAppStateV55(payload, session) {
   var safePayload = Object.assign({}, payload, {
     role: role,
     names: role === 'wali' ? (children.length ? children : ['__NO_LINKED_STUDENT__']) : [],
-    guru: role === 'guru' ? (session.nama_terkait || session.username) : '',
-    guru_id: role === 'guru' ? (session.guru_id || '') : '',
-    student_ids: role === 'wali' ? (session.student_ids || '') : ''
+    guru: role === 'guru' ? (session.nama_terkait || session.username) : ''
   });
   var state = getAllAppState(safePayload);
 
@@ -1966,10 +1964,7 @@ function secureHandleRequestV55(e, method) {
       case 'getKalenderGuru': {
         if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var kalenderPayload = Object.assign({}, payload);
-        if (session.role === 'guru') {
-          kalenderPayload.guru = session.nama_terkait || session.username;
-          kalenderPayload.guru_id = session.guru_id || '';
-        }
+        if (session.role === 'guru') kalenderPayload.guru = session.nama_terkait || session.username;
         result = getKalenderGuru(kalenderPayload);
         break;
       }
