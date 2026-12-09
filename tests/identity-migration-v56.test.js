@@ -294,3 +294,51 @@ test('student ID Septian berlaku hanya untuk TPQ A dan TKQ B', () => {
   assert.equal(api('Septian Sugiharto', 'TKQ', 'A', maps), '');
   assert.equal(api('Septian Sugiharto', '', '', maps), '');
 });
+
+
+test('daftar konfirmasi konteks mencakup Adiba dan Septian yang sudah disetujui', () => {
+  const registry = section(backend, 'function identityConfirmedContextsV58()', 'function auditInventarisIdentitasSantriV57(');
+  const confirmed = new Function(registry + '; return identityConfirmedContextsV58;')()();
+  assert.deepEqual(confirmed['adiba sabrina ghania'], ['bimbel|calistung', 'tpq|a']);
+  assert.deepEqual(confirmed['septian sugiharto'], ['tpq|a', 'tkq|b']);
+  assert.equal(confirmed['muhammad arsha alvarendra'], undefined);
+});
+
+test('fungsi pratinjau pembuatan ID V59 read-only dan hanya menulis identitas saat apply', () => {
+  const preview = section(backend, 'function previewPembuatanIdSantriV59(', 'function jalankanPratinjauPembuatanIdSantriV59()');
+  const apply = section(backend, 'function terapkanPembuatanIdSantriV59(', null);
+  assert.match(preview, /READ_ONLY_STUDENT_ID_CREATION_PREVIEW_V59/);
+  assert.match(preview, /identityBuildPembuatanIdSantriPlanV59/);
+  assert.doesNotMatch(preview, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet|clearContent/);
+  assert.match(apply, /SETUJUI_PEMBUATAN_ID_SANTRI_V59/);
+  assert.match(apply, /LockService\\.getScriptLock/);
+  assert.match(apply, /fillApprovedRows\\('Data'/);
+  assert.match(apply, /fillApprovedRows\\('KeuanganSantri'/);
+  assert.doesNotMatch(apply, /fillApprovedRows\\('FotoSantri'|fillApprovedRows\\('Pencapaian'|fillApprovedRows\\('Akun'/);
+  assert.doesNotMatch(apply, /deleteRow|deleteSheet|clearContent|insertSheet/);
+});
+
+test('pembuatan ID V59 melewati baris anomali Arsha yang telah ditandai', () => {
+  const anomalies = section(backend, 'function identityKnownAnomalyRowsV59()', 'function identityBuildPembuatanIdSantriPlanV59(');
+  assert.match(anomalies, /ID_1789707087164_407/);
+  assert.match(anomalies, /ID_1789707269617_8678/);
+  assert.match(anomalies, /ID_1790568880920_2365/);
+  assert.match(anomalies, /ID_1790568936145_4397/);
+  assert.match(anomalies, /ID_IUR_033/);
+  assert.match(anomalies, /ID_1787457310880_125920/);
+  assert.match(anomalies, /ID_IUR_046/);
+  assert.match(anomalies, /ID_1787457310969_138108/);
+  assert.match(anomalies, /ID_IUR_047/);
+  assert.match(anomalies, /ID_1787457310973_139994/);
+});
+
+test('pembuatan ID V59 tidak menggabungkan lintas konteks tanpa konfirmasi dan menolak konflik', () => {
+  const plan = section(backend, 'function identityBuildPembuatanIdSantriPlanV59(', 'function previewPembuatanIdSantriV59(');
+  assert.match(plan, /MULTI_KONTEKS_BELUM_DISETUJUI/);
+  assert.match(plan, /LEBIH_DARI_SATU_STUDENT_ID/);
+  assert.match(plan, /STUDENT_ID_DIPAKAI_NAMA_LAIN/);
+  assert.match(plan, /BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS/);
+  assert.match(plan, /RECORD_ID_BERULANG/);
+  assert.match(plan, /KONTEKS_DI_LUAR_PERSETUJUAN/);
+  assert.match(plan, /TIDAK_ADA_RIWAYAT_DATA_SANTRI/);
+});
