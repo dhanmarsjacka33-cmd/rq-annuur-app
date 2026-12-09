@@ -105,10 +105,12 @@ test('identitas lintas konteks memakai contexts_json dan memisahkan transaksi la
   );
   // Transaksi tanpa ID tetap terlihat sebagai kandidat lama, tetapi terpisah
   // dari transaksi yang sudah tertaut dan tidak masuk hitungan otomatis.
+  const unlinkedLegacyRows = selectUnlinkedRows(profile, financeRows);
   assert.deepEqual(
-    selectUnlinkedRows(profile, financeRows).map(row => row.record_id),
+    unlinkedLegacyRows.map(row => row.record_id),
     ['keu-unlinked-1', 'keu-unlinked-2', 'keu-unlinked-3']
   );
+  assert.ok(unlinkedLegacyRows.every(row => !row.student_id));
   assert.equal(selectRows(profile, [
     { child_name: 'Septian Sugiharto', url: 'https://drive.google.com/file/d/legacy' }
   ], true).length, 0);
