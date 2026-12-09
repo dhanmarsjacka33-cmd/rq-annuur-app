@@ -192,10 +192,46 @@
     });
   }
 
+  // Riwayat transaksi tanpa student_id tetap ditampilkan sebagai kandidat lama.
+  // Catatan ini tidak dianggap tertaut dan tidak boleh masuk hitungan otomatis.
+  function selectUnlinkedRows(profile, rows) {
+    if (!profile) return [];
+    const profileContexts = Array.isArray(profile.contexts)
+      ? profile.contexts.map(function (value) { return text(value).toLowerCase(); })
+      : [];
+
+    return (Array.isArray(rows) ? rows : []).filter(function (row) {
+      if (!row || text(row.student_id)) return false;
+      if (normalizeName(row.child_name) !== profile.normalizedName) return false;
+
+      const rowUnit = text(row.unit).toLowerCase();
+      const rowClass = text(row.kelas).toLowerCase();
+
+      // Jika transaksi lama menyimpan konteks, tampilkan hanya bila konteks
+      // tersebut termasuk salah satu konteks resmi profil.
+      if (profileContexts.length) {
+        const matchesKnownContext = profileContexts.some(function (context) {
+          const parts = context.split('|');
+          return (!rowUnit || parts[0] === rowUnit) &&
+            (!rowClass || parts.slice(1).join('|') === rowClass);
+        });
+        if ((rowUnit || rowClass) && !matchesKnownContext) return false;
+      } else {
+        if (profile.unit && rowUnit && rowUnit !== text(profile.unit).toLowerCase()) return false;
+        if (profile.kelas && rowClass && rowClass !== text(profile.kelas).toLowerCase()) return false;
+      }
+
+      // Baris tanpa konteks tetap ditampilkan sebagai kandidat verifikasi,
+      // bukan sebagai transaksi yang sudah dipastikan milik profil ini.
+      return true;
+    });
+  }
+
   return {
     normalizeName: normalizeName,
     buildProfiles: buildProfiles,
     matchesProfile: matchesProfile,
-    selectRows: selectRows
+    selectRows: selectRows,
+    selectUnlinkedRows: selectUnlinkedRows
   };
 });

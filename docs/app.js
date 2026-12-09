@@ -4068,6 +4068,9 @@ function renderStudentProfileDetail() {
 
   const academic = window.StudentProfileTools.selectRows(profile, records, false);
   const finance = window.StudentProfileTools.selectRows(profile, recordsKeu, false);
+  const legacyFinance = window.StudentProfileTools.selectUnlinkedRows(profile, recordsKeu)
+    .filter(function(row) { return finance.indexOf(row) === -1; })
+    .sort(function(a, b) { return new Date(b.date || 0) - new Date(a.date || 0); });
   const photos = window.StudentProfileTools.selectRows(profile, recordsFoto, true)
     .sort(function(a, b) { return new Date(b.uploaded_at || 0) - new Date(a.uploaded_at || 0); });
   const achievements = window.StudentProfileTools.selectRows(profile, recordsPencapaian, true)
@@ -4154,6 +4157,22 @@ function renderStudentProfileDetail() {
       }).join('')
     : '<p class="text-xs py-3" style="color:var(--text-muted)">Tidak ada riwayat keuangan yang dapat dipastikan.</p>';
 
+  const legacyFinanceHtml = legacyFinance.length
+    ? '<div class="mt-3 rounded-xl border p-3" style="background:#fffaf0;border-color:#f3d49b">' +
+      '<p class="text-xs font-extrabold">🕰️ Riwayat transaksi lama belum tertaut (' + legacyFinance.length + ')</p>' +
+      '<p class="text-[10px] my-2" style="color:#80551a">Transaksi tanpa ID tetap ditampilkan agar riwayat sebelum migrasi tidak hilang. Data ini belum dimasukkan ke hitungan tabungan atau tagihan sampai identitasnya diverifikasi.</p>' +
+      legacyFinance.map(function(row) {
+        const context = [row.unit, row.kelas].filter(Boolean).join(' · ') || 'Konteks tidak tercatat';
+        return '<div class="flex items-start justify-between gap-3 border-t py-2" style="border-color:#f3d49b">' +
+          '<div class="min-w-0"><p class="text-xs font-bold">' + escapeHtml(row.kategori || row.type || 'Transaksi') + '</p>' +
+          '<p class="text-[10px]" style="color:#80551a">' + escapeHtml(row.keterangan || row.iuran_range || '-') + '</p>' +
+          '<p class="text-[10px]" style="color:#80551a">' + escapeHtml(context) + ' · Belum tertaut</p></div>' +
+          '<div class="text-right whitespace-nowrap"><p class="text-xs font-extrabold">Rp ' +
+          (Number(row.nominal) || 0).toLocaleString('id-ID') + '</p><p class="text-[10px]" style="color:#80551a">' +
+          escapeHtml(row.date ? formatDate(row.date) : '-') + '</p></div></div>';
+      }).join('') + '</div>'
+    : '';
+
   const achievementHtml = achievements.slice(0, 3).map(function(item) {
     const url = /^https:\/\/drive\.google\.com\//.test(String(item.url || ''))
       ? String(item.url)
@@ -4192,7 +4211,7 @@ function renderStudentProfileDetail() {
     '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">📚 Riwayat Akademik & Kehadiran</h3>' +
       academicHtml + '</div>' +
     '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">💳 Riwayat Keuangan</h3>' +
-      debtLine + financeHtml + '</div>' +
+      debtLine + financeHtml + legacyFinanceHtml + '</div>' +
     (achievementHtml
       ? '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">🏅 Pencapaian</h3><div class="grid grid-cols-2 gap-2">' +
         achievementHtml + '</div></div>'

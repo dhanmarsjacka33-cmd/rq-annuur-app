@@ -5,7 +5,7 @@ const serviceWorkerSource = fs.readFileSync('docs/sw.js', 'utf8');
 const backendSource = fs.readFileSync('backend/Code.gs', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildProfiles, selectRows, normalizeName } = require('../docs/student-profile.js');
+const { buildProfiles, selectRows, selectUnlinkedRows, normalizeName } = require('../docs/student-profile.js');
 
 test('normalisasi nama menangani tanda baca, aksen, dan awalan M.', () => {
   assert.equal(normalizeName('M. Fúlan'), 'muhammad fulan');
@@ -75,7 +75,7 @@ test('daftar tertaut kosong menghasilkan nol profil, bukan seluruh santri', () =
 });
 
 
-test('identitas lintas konteks memakai contexts_json dan menolak baris tanpa student_id', () => {
+test('identitas lintas konteks memakai contexts_json dan memisahkan transaksi lama tanpa ID', () => {
   const [profile] = buildProfiles([
     { child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', type: '', student_id: 'SID_1' },
     // Baris absensi bertipe kosong bukan master tambahan.
@@ -92,14 +92,25 @@ test('identitas lintas konteks memakai contexts_json dan menolak baris tanpa stu
   const financeRows = [
     { record_id: 'keu-linked-a', child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', student_id: 'SID_1' },
     { record_id: 'keu-linked-b', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: 'SID_1' },
-    // Tiga transaksi yang sengaja dibiarkan tanpa ID tidak boleh tersambung
-    // walaupun nama dan salah satu konteksnya cocok.
-    { record_id: 'keu-unlinked', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' }
+    // Tiga transaksi sebelum/awal migrasi tetap ditampilkan sebagai kandidat.
+    { record_id: 'keu-unlinked-1', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' },
+    { record_id: 'keu-unlinked-2', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', student_id: '' },
+    { record_id: 'keu-unlinked-3', child_name: 'Septian Sugiharto', student_id: '' },
+    // Konteks eksplisit di luar profil tidak boleh ikut tampil.
+    { record_id: 'keu-other-context', child_name: 'Septian Sugiharto', unit: 'RTQ', kelas: 'A', student_id: '' }
   ];
   assert.deepEqual(
     selectRows(profile, financeRows).map(row => row.record_id),
     ['keu-linked-a', 'keu-linked-b']
   );
+  // Transaksi tanpa ID tetap terlihat sebagai kandidat lama, tetapi terpisah
+  // dari transaksi yang sudah tertaut dan tidak masuk hitungan otomatis.
+  const unlinkedLegacyRows = selectUnlinkedRows(profile, financeRows);
+  assert.deepEqual(
+    unlinkedLegacyRows.map(row => row.record_id),
+    ['keu-unlinked-1', 'keu-unlinked-2', 'keu-unlinked-3']
+  );
+  assert.ok(unlinkedLegacyRows.every(row => !row.student_id));
   assert.equal(selectRows(profile, [
     { child_name: 'Septian Sugiharto', url: 'https://drive.google.com/file/d/legacy' }
   ], true).length, 0);
@@ -130,6 +141,8 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
   assert.match(appSource, /function loadStudentProfileData\(\)/);
   assert.match(appSource, /buildProfiles\(records, linkedNames, studentIdentityContexts\)/);
   assert.match(appSource, /profile\.multiContext/);
+  assert.match(appSource, /selectUnlinkedRows\(profile, recordsKeu\)/);
+  assert.match(appSource, /Riwayat transaksi lama belum tertaut/);
   assert.match(appSource, /function renderStudentProfileDetail\(\)/);
   assert.match(appSource, /window\.openStudentProfile\s*=\s*function/);
   assert.match(appSource, /document\.getElementById\('open-profile'\)\.addEventListener/);
@@ -150,7 +163,7 @@ test('semua halaman memakai native document scrolling, bukan nested scroll conta
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.ok(serviceWorkerSource.includes("mutabaah-v2.2-profile-identity-context"));
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.3-legacy-finance-visible"));
   assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
   assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));
