@@ -217,6 +217,8 @@ function securityValidateSessionV55(token) {
     username: account.username,
     role: account.role,
     nama_terkait: account.nama_terkait || '',
+    guru_id: account.guru_id || '',
+    student_ids: account.student_ids || '',
     created: Number(saved.created)
   };
 }
@@ -292,8 +294,13 @@ function securityTeacherCanWriteDataV55(record) {
 
 function securityNormalizeTeacherIdentityV56(value) {
   var normalized = securityNormalizeNameV55(value);
-  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
-  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+  var base = normalized
+    .replace(/^(?:ustadzah|ustadz)\s+/, '')
+    .replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kim|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '')
+    .trim();
+  return (base === 'sifa fauziah' || base === 'sifa fauziah dwi dara')
+    ? 'sifa fauziah'
+    : normalized;
 }
 
 function securityTeacherIdentityMatchesV56(rowGuruId, rowGuruName, session) {
@@ -566,7 +573,9 @@ function securitySafeAppStateV55(payload, session) {
   var safePayload = Object.assign({}, payload, {
     role: role,
     names: role === 'wali' ? (children.length ? children : ['__NO_LINKED_STUDENT__']) : [],
-    guru: role === 'guru' ? (session.nama_terkait || session.username) : ''
+    student_ids: role === 'wali' ? linkedStudentIds.join(',') : '',
+    guru: role === 'guru' ? (session.nama_terkait || session.username) : '',
+    guru_id: role === 'guru' ? String(session.guru_id || '') : ''
   });
   var state = getAllAppState(safePayload);
 
@@ -727,7 +736,10 @@ function secureHandleRequestV55(e, method) {
       case 'getKalenderGuru': {
         if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var kalenderPayload = Object.assign({}, payload);
-        if (session.role === 'guru') kalenderPayload.guru = session.nama_terkait || session.username;
+        if (session.role === 'guru') {
+          kalenderPayload.guru = session.nama_terkait || session.username;
+          kalenderPayload.guru_id = session.guru_id || '';
+        }
         result = getKalenderGuru(kalenderPayload);
         break;
       }

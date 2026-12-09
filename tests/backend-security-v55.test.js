@@ -101,6 +101,12 @@ test('akun dan sesi membawa guru_id serta student_ids dari server', () => {
   assert.match(source, /student_ids: headers\.student_ids === undefined/);
   assert.match(source, /guru_id: account\.guru_id \|\| ''/);
   assert.match(source, /student_ids: account\.student_ids \|\| ''/);
+  const session = source.slice(source.indexOf('function securityValidateSessionV55'), source.indexOf('function securityLoginV55'));
+  assert.match(session, /guru_id: account\.guru_id \|\| ''/);
+  assert.match(session, /student_ids: account\.student_ids \|\| ''/);
+  assert.match(source, /student_ids: role === 'wali' \? linkedStudentIds\.join\(','\) : ''/);
+  assert.match(source, /guru_id: role === 'guru' \? String\(session\.guru_id \|\| ''\) : ''/);
+  assert.match(source, /kalenderPayload\.guru_id = session\.guru_id \|\| ''/);
 });
 
 test('fallback nama guru menyatukan gelar Sifa yang sudah dikonfirmasi saja', () => {
@@ -108,6 +114,10 @@ test('fallback nama guru menyatukan gelar Sifa yang sudah dikonfirmasi saja', ()
   assert.equal(
     context.securityNormalizeTeacherIdentityV56('Sifa Fauziah, S.Pd.I.'),
     context.securityNormalizeTeacherIdentityV56('Sifa Fauziah, S.Ag.')
+  );
+  assert.equal(
+    context.securityNormalizeTeacherIdentityV56('Ustadzah Sifa Fauziah Dwi Dara, S.kim'),
+    context.securityNormalizeTeacherIdentityV56('Ustadzah Sifa Fauziah Dwi Dara, S.si')
   );
   assert.notEqual(
     context.securityNormalizeTeacherIdentityV56('Dewi, S.Pd.'),
