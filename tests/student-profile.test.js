@@ -20,8 +20,12 @@ test('nama sama di kelas berbeda tidak digabung dengan riwayat tanpa student_id'
   assert.equal(profiles.length, 2);
   assert.ok(profiles.every(profile => profile.legacyLinkAmbiguous));
   const legacyRecord = { child_name: 'Alya Putri', unit: 'TPQ', kelas: 'A', type: 'Setoran Jilid' };
+  // Jangan gabungkan ke data utama secara otomatis, tetapi jangan sembunyikan
+  // dari pengguna: tampilkan sebagai kandidat pada konteks yang cocok.
   assert.equal(selectRows(profiles[0], [legacyRecord]).length, 0);
   assert.equal(selectRows(profiles[1], [legacyRecord]).length, 0);
+  assert.equal(selectUnlinkedRows(profiles[0], [legacyRecord]).length, 1);
+  assert.equal(selectUnlinkedRows(profiles[1], [legacyRecord]).length, 0);
 });
 
 test('student_id menggabungkan catatan dengan ID sama dan memisahkan ID berbeda', () => {
@@ -111,6 +115,23 @@ test('identitas lintas konteks memakai contexts_json dan memisahkan transaksi la
     ['keu-unlinked-1', 'keu-unlinked-2', 'keu-unlinked-3']
   );
   assert.ok(unlinkedLegacyRows.every(row => !row.student_id));
+
+  const legacyAcademic = [
+    { record_id: 'setoran-lama', child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', type: 'Setoran Hafalan', student_id: '' },
+    { record_id: 'absen-lama', child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', attendance_status: 'Hadir', student_id: '' },
+    { record_id: 'beda-konteks', child_name: 'Septian Sugiharto', unit: 'RTQ', kelas: 'A', type: 'Setoran Buku', student_id: '' }
+  ];
+  assert.deepEqual(
+    selectUnlinkedRows(profile, legacyAcademic).map(row => row.record_id),
+    ['setoran-lama', 'absen-lama']
+  );
+
+  const legacyPhotoWithoutContext = {
+    child_name: 'Septian Sugiharto',
+    url: 'https://drive.google.com/file/d/legacy-photo',
+    student_id: ''
+  };
+  assert.equal(selectUnlinkedRows(profile, [legacyPhotoWithoutContext]).length, 1);
   assert.equal(selectRows(profile, [
     { child_name: 'Septian Sugiharto', url: 'https://drive.google.com/file/d/legacy' }
   ], true).length, 0);
@@ -141,8 +162,13 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
   assert.match(appSource, /function loadStudentProfileData\(\)/);
   assert.match(appSource, /buildProfiles\(records, linkedNames, studentIdentityContexts\)/);
   assert.match(appSource, /profile\.multiContext/);
+  assert.match(appSource, /selectUnlinkedRows\(profile, records\)/);
   assert.match(appSource, /selectUnlinkedRows\(profile, recordsKeu\)/);
+  assert.match(appSource, /selectUnlinkedRows\(profile, recordsFoto\)/);
+  assert.match(appSource, /selectUnlinkedRows\(profile, recordsPencapaian\)/);
+  assert.match(appSource, /Riwayat akademik lama belum tertaut/);
   assert.match(appSource, /Riwayat transaksi lama belum tertaut/);
+  assert.match(appSource, /Media lama belum tertaut/);
   assert.match(appSource, /function renderStudentProfileDetail\(\)/);
   assert.match(appSource, /window\.openStudentProfile\s*=\s*function/);
   assert.match(appSource, /document\.getElementById\('open-profile'\)\.addEventListener/);
