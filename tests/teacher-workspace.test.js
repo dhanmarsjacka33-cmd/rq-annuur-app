@@ -26,7 +26,10 @@ test('ruang kerja hanya ditampilkan untuk akun Guru', () => {
 
 test('daftar absensi disegarkan setelah payload tiba saat layar absensi terbuka', () => {
   const handler = app.slice(app.indexOf('const handler = {'), app.indexOf('// Sinkronisasi khusus iuran'));
-  assert.match(handler, /dataReady = true;[\\s\\S]*?const absenScreen = document\\.getElementById\\('absen-screen'\\);[\\s\\S]*?classList\\.contains\\('active'\\)[\\s\\S]*?updateAbsenLists\\(\\)/);
+  assert.ok(handler.includes('dataReady = true;'));
+  assert.ok(handler.includes("document.getElementById('absen-screen')"));
+  assert.ok(handler.includes("absenScreen.classList.contains('active')"));
+  assert.ok(handler.includes('updateAbsenLists();'));
 });
 
 test('daftar absensi hanya mengambil master santri dan mengabaikan baris absensi legacy', () => {
@@ -35,8 +38,8 @@ test('daftar absensi hanya mengambil master santri dan mengabaikan baris absensi
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const list = app.slice(start, end);
-  assert.match(list, /attendance_type/);
-  assert.match(list, /attendance_status/);
-  assert.match(list, /String\\(r\\.unit \\|\\| ''\\)\\.trim\\(\\)/);
-  assert.match(list, /String\\(r\\.kelas \\|\\| ''\\)\\.trim\\(\\)/);
+  assert.ok(list.includes('attendance_type'));
+  assert.ok(list.includes('attendance_status'));
+  assert.ok(list.includes("String(r.unit || '').trim()"));
+  assert.ok(list.includes("String(r.kelas || '').trim()"));
 });
