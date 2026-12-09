@@ -4933,7 +4933,6 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
       if (knownAnomalies[knownKey] && knownAnomalies[knownKey].studentKey === key) return;
       if (duplicateRecordIds[knownKey]) return;
       eligibleDataRows.push(row.__row);
-      if (!clean(row.student_id)) totalDataRowsToUpdate++;
       hasAnySafeRow = true;
     });
 
@@ -4953,7 +4952,6 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
       if (knownAnomalies[knownKey] && knownAnomalies[knownKey].studentKey === key) return;
       if (duplicateRecordIds[knownKey]) return;
       eligibleFinanceRows.push(row.__row);
-      if (!clean(row.student_id)) totalFinanceRowsToUpdate++;
       hasAnySafeRow = true;
     });
 
@@ -5013,6 +5011,13 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
       }).length
     });
   });
+
+  totalDataRowsToUpdate = eligible.reduce(function(total, item) {
+    return total + item.dataRowsToUpdate;
+  }, 0);
+  totalFinanceRowsToUpdate = eligible.reduce(function(total, item) {
+    return total + item.financeRowsToUpdate;
+  }, 0);
 
   return {
     ok: blockers.length === 0,
