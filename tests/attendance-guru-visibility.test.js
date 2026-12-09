@@ -24,14 +24,14 @@ test('tanggal Date Google Sheets dinormalisasi memakai zona waktu spreadsheet', 
 test('rekap gaji memakai normalisasi tanggal dan nama guru yang konsisten', () => {
   const rekap = section(backend, 'function getRekapGaji(payload)', 'function getAllAppState(payload)');
   assert.match(rekap, /normalizeAbsensiDateV55\(rows\[i\]\[iD\], timeZone\)/);
-  assert.match(rekap, /securityNormalizeNameV55\(rows\[i\]\[iG\]\) !== securityNormalizeNameV55\(gF\)/);
+  assert.match(rekap, /normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)/);
   assert.doesNotMatch(rekap, /rows\[i\]\[iD\]\.toString\(\)\.split\('T'\)/);
 });
 
 test('kalender backend memakai normalisasi tanggal dan nama guru', () => {
   const calendar = section(backend, 'function getKalenderGuru(payload)', 'function getRekapGaji(payload)');
   assert.match(calendar, /normalizeAbsensiDateV55\(rows\[i\]\[iD\], timeZone\)/);
-  assert.match(calendar, /securityNormalizeNameV55\(rows\[i\]\[iG\]\) !== securityNormalizeNameV55\(gF\)/);
+  assert.match(calendar, /normalizeTeacherIdentityV55(rows[i][iG]) !== normalizeTeacherIdentityV55(gF)/);
 });
 
 test('data AbsensiGuru mengirim tanggal lokal Sheet ke frontend', () => {
