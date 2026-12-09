@@ -296,7 +296,7 @@ function auditDetailBarisMasterSantriV56() {
 // Hanya membaca data; tidak membuat ID, menulis, mengubah, atau menghapus baris.
 function auditLanjutanBarisMasterSantriV56(offset, limit) {
   var start = Math.max(0, Math.floor(Number(offset) || 0));
-  var pageSize = Math.min(10, Math.max(1, Math.floor(Number(limit) || 5)));
+  var pageSize = Math.min(5, Math.max(1, Math.floor(Number(limit) || 3)));
   var ss = SpreadsheetApp.openByUrl(SHEET_URL);
   var dataRows = identityReadRowsV56(ss, 'Data');
   var groups = Object.create(null);
@@ -305,6 +305,18 @@ function auditLanjutanBarisMasterSantriV56(offset, limit) {
     if (value instanceof Date) return value.toISOString();
     if (value === null || value === undefined) return '';
     return String(value).trim();
+  }
+
+  // Baris master santri punya type, attendance_type, dan attendance_status kosong.
+  // Baris absensi bisa memiliki type kosong pada data lama, tetapi ditandai
+  // attendance_type/attendance_status. Baris seperti itu TIDAK dihitung sebagai master.
+  function isMasterStudentRow(row) {
+    return !String(row.type || '').trim() &&
+      !String(row.attendance_type || '').trim() &&
+      !String(row.attendance_status || '').trim() &&
+      !!String(row.child_name || '').trim() &&
+      !!String(row.unit || '').trim() &&
+      !!String(row.kelas || '').trim();
   }
 
   function uniqueValues(values) {
@@ -318,89 +330,105 @@ function auditLanjutanBarisMasterSantriV56(offset, limit) {
   }
 
   dataRows.forEach(function(row) {
-    if (String(row.type || '').trim()) return;
-
     var name = String(row.child_name || '').trim();
-    var unit = String(row.unit || '').trim();
-    var kelas = String(row.kelas || '').trim();
-    if (!name || !unit || !kelas) return;
-
-    var key = identityNormalizeStudentKeyV56(name, unit, kelas);
+    if (!name) return;
+    var key = identityNormalizeStudentKeyV56(name, row.unit, row.kelas);
     if (!key) return;
-    if (!groups[key]) {
-      groups[key] = { key: key, names: [], contexts: [], rows: [] };
-    }
 
-    if (groups[key].names.indexOf(name) === -1) groups[key].names.push(name);
-    var context = unit.toLowerCase() + '|' + kelas.toLowerCase();
-    if (groups[key].contexts.indexOf(context) === -1) groups[key].contexts.push(context);
-    groups[key].rows.push(row);
+    if (!groups[key]) {
+      groups[key] = {
+        key: key,
+        names: [],
+        allRows: 0,
+        attendanceRows: 0,
+        masterRows: []
+      };
+    }
+    var group = groups[key];
+    group.allRows++;
+    if (group.names.indexOf(name) === -1) group.names.push(name);
+    if (String(row.attendance_type || '').trim() ||
+        String(row.attendance_status || '').trim()) {
+      group.attendanceRows++;
+    }
+    if (isMasterStudentRow(row)) group.masterRows.push(row);
   });
 
   var candidates = Object.keys(groups).map(function(key) { return groups[key]; })
-    .filter(function(group) { return group.rows.length > 1; })
+    .filter(function(group) {
+      if (!group.masterRows.length) return false;
+      var contexts = {};
+      group.masterRows.forEach(function(row) {
+        var context = String(row.unit || '').trim().toLowerCase() + '|' +
+          String(row.kelas || '').trim().toLowerCase();
+        contexts[context] = true;
+      });
+      return group.masterRows.length > 1 || Object.keys(contexts).length > 1;
+    })
     .sort(function(a, b) { return a.names[0].localeCompare(b.names[0], 'id'); });
 
-  var totalBaris = candidates.reduce(function(total, group) {
-    return total + group.rows.length;
+  var totalBarisMaster = candidates.reduce(function(total, group) {
+    return total + group.masterRows.length;
   }, 0);
-
-  var excludedFields = {
-    __row: true,
-    record_id: true,
-    latitude: true,
-    longitude: true
-  };
+  var totalLintasKonteks = 0;
+  var totalDuplikatDalamKonteks = 0;
 
   var page = candidates.slice(start, start + pageSize);
   var details = page.map(function(group) {
-    var fieldSet = Object.create(null);
-    group.rows.forEach(function(row) {
-      Object.keys(row).forEach(function(field) {
-        if (!excludedFields[field]) fieldSet[field] = true;
-      });
+    var contextMap = Object.create(null);
+    group.masterRows.forEach(function(row) {
+      var context = String(row.unit || '').trim().toLowerCase() + '|' +
+        String(row.kelas || '').trim().toLowerCase();
+      if (!contextMap[context]) contextMap[context] = [];
+      contextMap[context].push(row);
     });
 
-    var compareFields = Object.keys(fieldSet).sort();
-    var differingFields = compareFields.filter(function(field) {
+    var contextKeys = Object.keys(contextMap).sort();
+    var duplicateContexts = contextKeys.filter(function(context) {
+      return contextMap[context].length > 1;
+    });
+    if (contextKeys.length > 1) totalLintasKonteks++;
+    if (duplicateContexts.length) totalDuplikatDalamKonteks++;
+
+    var meaningfulFields = ['child_name', 'unit', 'kelas', 'guru'];
+    var differingFields = meaningfulFields.filter(function(field) {
       var seen = Object.create(null);
-      group.rows.forEach(function(row) {
+      group.masterRows.forEach(function(row) {
         seen['VALUE:' + auditValue(row[field])] = true;
       });
       return Object.keys(seen).length > 1;
     });
 
-    var detailRows = group.rows.map(function(row) {
-      var populated = {};
-      compareFields.forEach(function(field) {
-        var value = row[field];
-        if (value !== null && value !== undefined && String(value).trim() !== '') {
-          populated[field] = auditValue(value);
-        }
-      });
-      return {
-        baris: row.__row,
-        record_id: String(row.record_id || ''),
-        kolomTerisi: populated
-      };
-    });
-
-    var recordIds = uniqueValues(group.rows.map(function(row) { return row.record_id; }));
-    var studentIds = uniqueValues(group.rows.map(function(row) { return row.student_id; }));
-    var guruIds = uniqueValues(group.rows.map(function(row) { return row.guru_id; }));
+    var recordIds = uniqueValues(group.masterRows.map(function(row) { return row.record_id; }));
+    var studentIds = uniqueValues(group.masterRows.map(function(row) { return row.student_id; }));
+    var guruIds = uniqueValues(group.masterRows.map(function(row) { return row.guru_id; }));
 
     return {
       nama: group.names[0],
       variasiNama: group.names,
       kunciNormalisasi: group.key,
-      konteks: group.contexts.sort(),
-      jumlahBarisMaster: group.rows.length,
+      konteksMaster: contextKeys,
+      jumlahBarisMaster: group.masterRows.length,
+      jumlahKonteksMaster: contextKeys.length,
+      konteksDenganBarisBerulang: duplicateContexts,
+      jumlahBarisSelainMaster: group.allRows - group.masterRows.length,
+      jumlahBarisAbsensiTeridentifikasi: group.attendanceRows,
       jumlahRecordIdUnik: recordIds.length,
       jumlahStudentIdUnik: studentIds.length,
       studentIds: studentIds,
       guruIds: guruIds,
-      kolomBerbedaSelainRecordId: differingFields,
-      rincianBaris: detailRows
+      kolomIdentitasBerbeda: differingFields,
+      rincianBarisMaster: group.masterRows.map(function(row) {
+        return {
+          baris: row.__row,
+          record_id: String(row.record_id || ''),
+          nama: String(row.child_name || ''),
+          unit: String(row.unit || ''),
+          kelas: String(row.kelas || ''),
+          guru: String(row.guru || ''),
+          student_id: String(row.student_id || '')
+        };
+      })
     };
   });
 
@@ -411,9 +439,9 @@ function auditLanjutanBarisMasterSantriV56(offset, limit) {
   var result = {
     ok: true,
     mode: 'READ_ONLY_AUDIT',
-    catatan: 'Kesamaan nama bukan bukti orang yang sama. Periksa konteks dan kolom berbeda; lokasi GPS sengaja tidak ditampilkan.',
-    totalIdentitasBerulang: candidates.length,
-    totalBarisDalamIdentitasBerulang: totalBaris,
+    catatan: 'Baris absensi dengan attendance_type/attendance_status tidak dihitung sebagai master. Nama lintas unit/kelas tetap ditandai untuk verifikasi, bukan otomatis dianggap duplikat.',
+    totalIdentitasKandidat: candidates.length,
+    totalBarisMasterDalamKandidat: totalBarisMaster,
     offset: start,
     limit: pageSize,
     jumlahDitampilkan: details.length,
