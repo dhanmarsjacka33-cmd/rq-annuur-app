@@ -36,6 +36,7 @@ test('identitas Sifa Fauziah dengan gelar berbeda dipetakan ke satu kunci', () =
   assert.equal(identity('Sifa Fauziah, S.Pd.'), 'sifa fauziah');
   assert.equal(identity('Sifa Fauziah, S.Ag.'), 'sifa fauziah');
   assert.equal(identity('Sifa Fauziah M.Pd'), 'sifa fauziah');
+  assert.equal(identity('Sifa Fauziah, S.Pd., M.Pd.'), 'sifa fauziah');
 });
 
 test('gelar guru lain tidak otomatis dihapus atau digabung', () => {
@@ -54,7 +55,22 @@ test('student_id stabil saat santri berpindah unit atau kelas', () => {
 test('migrasi tidak otomatis menggabungkan nama santri yang ambigu', () => {
   const apply = section(backend, 'function applyIdentityMigrationV56', 'function checkAndInitSheets');
   assert.match(apply, /if \(item\.ambiguous\)/);
+  assert.match(apply, /SETUJUI_MIGRASI_IDENTITAS_V56/);
+  assert.match(apply, /AkunGuru = fillIdColumn\('Akun', 'guru_id', 'teacher', 'Nama_Terkait'\)/);
   assert.match(apply, /tidak dimigrasikan otomatis/);
+});
+
+test('pemetaan ID menolak kunci yang memiliki konflik', () => {
+  const attach = section(backend, 'function identityAttachIdsV56', '// Audit ini hanya membaca Spreadsheet');
+  const normalize = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const api = new Function('securityNormalizeNameV55', normalize + attach + '; return identityAttachIdsV56;')(normalizeName);
+  const result = api('Data', { child_name: 'Alya', unit: 'TPQ', kelas: 'A', guru: 'Sifa Fauziah, S.Pd.' }, {
+    studentByKey: { alya: '__CONFLICT__' },
+    studentByName: { alya: '__CONFLICT__' },
+    guruByKey: { 'sifa fauziah': 'GRU_123' }
+  });
+  assert.equal(result.student_id, undefined);
+  assert.equal(result.guru_id, 'GRU_123');
 });
 
 test('preview migrasi hanya membaca dan tidak menulis data', () => {
