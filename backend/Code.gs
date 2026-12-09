@@ -74,7 +74,10 @@ function identityNormalizeStudentKeyV56(name, unit, kelas) {
 // pengguna sebagai satu orang. Nama lain tetap mempertahankan gelarnya.
 function identityNormalizeTeacherKeyV56(name) {
   var raw = String(name || '').trim();
-  var base = securityNormalizeNameV55(raw.replace(/[,\s]+(S\.?Pd\.?|S\.?Ag\.?|M\.?Pd\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?|M\.?Hum\.?)\s*$/i, ''));
+  var baseRaw = raw;
+  var degreeSuffix = /[,\s]+(S\.?Pd\.?|S\.?Ag\.?|M\.?Pd\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?|M\.?Hum\.?)\s*$/i;
+  while (degreeSuffix.test(baseRaw)) baseRaw = baseRaw.replace(degreeSuffix, '');
+  var base = securityNormalizeNameV55(baseRaw);
   if (base === 'sifa fauziah') return 'sifa fauziah';
   return securityNormalizeNameV55(raw);
 }
