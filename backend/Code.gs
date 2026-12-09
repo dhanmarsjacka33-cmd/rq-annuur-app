@@ -4202,7 +4202,7 @@ function auditPratinjauProfilMuhammadArshaV58(offset, limit) {
     baris: dataUnclassified.map(function(row) { return row.__row; })
   });
   if (financeWithoutContext.length) warnings.push({
-    kode: 'TRANSAKSI_TANPA_KONTEKS_TIDAK_AKAN_DITautkan',
+    kode: 'TRANSAKSI_TANPA_KONTEKS_TIDAK_AKAN_DITAUTKAN',
     jumlah: financeWithoutContext.length,
     baris: financeWithoutContext.map(function(row) { return row.__row; })
   });
@@ -4266,7 +4266,24 @@ function auditPratinjauProfilMuhammadArshaV58(offset, limit) {
     studentIds: allIds
   });
 
-  var candidateId = allIds.length === 1 ? allIds[0] : '';
+  // ID hanya dianggap kandidat yang dapat dipakai ulang bila juga ditemukan
+  // pada baris dengan konteks yang disetujui, bukan hanya pada media/transaksi
+  // tanpa konteks.
+  var hasApprovedMasterContext = masterContextKeys.some(function(context) {
+    return !!allowed[context];
+  });
+  var contextualIds = unique(
+    scopedData.map(function(row) { return row.student_id; })
+      .concat(scopedFinance.map(function(row) { return row.student_id; }))
+      .concat(hasApprovedMasterContext
+        ? sameNameMaster.map(function(row) { return row.student_id; })
+        : [])
+  );
+  var candidateId = contextualIds.length === 1 ? contextualIds[0] : '';
+  if (allIds.length === 1 && candidateId !== allIds[0]) conflicts.push({
+    kode: 'STUDENT_ID_TIDAK_DAPAT_DIVERIFIKASI_DENGAN_KONTEKS',
+    student_id: allIds[0]
+  });
   if (candidateId) {
     var collisionSources = [
       { sheet: 'Data', rows: dataRows, nameField: 'child_name' },
@@ -4334,6 +4351,14 @@ function auditPratinjauProfilMuhammadArshaV58(offset, limit) {
       jumlahKeuangan: contextFinance.length,
       barisMasterDataPerluDibuat: contextMasters.length === 0 ? 1 : 0
     };
+  });
+
+  var duplicateMasterDataContexts = rowsByContext.filter(function(item) {
+    return item.jumlahMasterData > 1;
+  });
+  if (duplicateMasterDataContexts.length) conflicts.push({
+    kode: 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS',
+    rincian: duplicateMasterDataContexts
   });
 
   var detailRows = [];
