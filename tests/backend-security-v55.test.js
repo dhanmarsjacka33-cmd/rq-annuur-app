@@ -103,6 +103,18 @@ test('akun dan sesi membawa guru_id serta student_ids dari server', () => {
   assert.match(source, /student_ids: account\.student_ids \|\| ''/);
 });
 
+test('fallback nama guru menyatukan gelar Sifa yang sudah dikonfirmasi saja', () => {
+  const { context } = createSecurityContext();
+  assert.equal(
+    context.securityNormalizeTeacherIdentityV56('Sifa Fauziah, S.Pd.I.'),
+    context.securityNormalizeTeacherIdentityV56('Sifa Fauziah, S.Ag.')
+  );
+  assert.notEqual(
+    context.securityNormalizeTeacherIdentityV56('Dewi, S.Pd.'),
+    context.securityNormalizeTeacherIdentityV56('Dewi, S.Ag.')
+  );
+});
+
 test('otorisasi guru dan santri mengutamakan ID stabil dengan fallback data lama', () => {
   assert.match(source, /function securityTeacherIdentityMatchesV56/);
   assert.match(source, /if \(accountId && recordId\) return accountId === recordId/);
