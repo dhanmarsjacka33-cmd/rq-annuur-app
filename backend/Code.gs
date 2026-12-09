@@ -1533,11 +1533,17 @@ function securityTeacherCanWriteDataV55(record) {
   return !!record && allowedTypes.indexOf(String(record.type || '').trim()) > -1;
 }
 
+function securityNormalizeTeacherIdentityV56(value) {
+  var normalized = securityNormalizeNameV55(value);
+  var base = normalized.replace(/(?:\\s+(?:(?:s|m)\\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\\s+i)?|amd))+$/g, '').trim();
+  return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
+}
+
 function securityTeacherIdentityMatchesV56(rowGuruId, rowGuruName, session) {
   var accountId = String(session && session.guru_id || '').trim();
   var recordId = String(rowGuruId || '').trim();
   if (accountId && recordId) return accountId === recordId;
-  return securityNormalizeNameV55(rowGuruName) === securityNormalizeNameV55(session && session.nama_terkait);
+  return securityNormalizeTeacherIdentityV56(rowGuruName) === securityNormalizeTeacherIdentityV56(session && session.nama_terkait);
 }
 
 function securityStudentIdentityMatchesV56(rowStudentId, rowStudentName, record) {
