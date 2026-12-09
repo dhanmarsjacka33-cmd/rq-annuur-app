@@ -5259,3 +5259,67 @@ function terapkanPembuatanIdSantriV59(konfirmasi) {
     lock.releaseLock();
   }
 }
+
+/**
+ * READ ONLY: laporan ringkas kelompok identitas yang ditahan pada V59.
+ * Tidak menampilkan student_id dan tidak menulis ke Spreadsheet.
+ * Jalankan jalankanLaporanKelompokDilewatiSantriV60() untuk melihat hasilnya.
+ */
+function laporanKelompokDilewatiSantriV60() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var plan = identityBuildPembuatanIdSantriPlanV59(ss);
+
+  var explanations = {
+    MULTI_KONTEKS_BELUM_DISETUJUI: 'Nama tercatat pada lebih dari satu unit/kelas, tetapi belum ada persetujuan bahwa seluruh konteks itu milik anak yang sama.',
+    BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS: 'Ada lebih dari satu baris master santri pada sheet Data untuk konteks unit/kelas yang sama.',
+    LEBIH_DARI_SATU_BARIS_MASTER_SANTRI: 'Terdapat lebih dari satu baris identitas pada MasterSantri untuk nama ini.',
+    KONTEKS_MASTER_SANTRI_TIDAK_VALID: 'Data unit/kelas atau contexts_json pada MasterSantri tidak lengkap atau tidak valid.',
+    KONTEKS_TERVERIFIKASI_TIDAK_LENGKAP: 'Konteks yang telah disetujui belum seluruhnya ditemukan pada data.',
+    MASTER_SANTRI_MEMUAT_KONTEKS_DI_LUAR_PERSETUJUAN: 'MasterSantri mencantumkan konteks tambahan di luar konteks yang telah disetujui.',
+    KONTEKS_UNIT_KELAS_TIDAK_DITEMUKAN: 'Unit dan kelas tidak dapat ditentukan dari data.',
+    STUDENT_ID_SUDAH_ADA_PADA_BARIS_TANPA_KONTEKS: 'Sudah ada student_id pada baris yang tidak memiliki konteks unit/kelas.',
+    LEBIH_DARI_SATU_STUDENT_ID: 'Nama yang sama memiliki lebih dari satu student_id.',
+    STUDENT_ID_DIPAKAI_NAMA_LAIN: 'student_id yang ditemukan juga digunakan oleh nama santri lain.',
+    ID_MEDIA_TIDAK_DAPAT_DIVERIFIKASI_DENGAN_KONTEKS: 'student_id pada FotoSantri atau Pencapaian belum dapat diverifikasi cocok dengan identitas ini.',
+    TIDAK_ADA_BARIS_AMAN_SETELAH_ANOMALI_DILEWATI: 'Semua baris untuk kelompok ini tertahan setelah baris anomali dilewati.',
+    TIDAK_ADA_RIWAYAT_DATA_SANTRI: 'Tidak ditemukan riwayat santri pada sheet Data.'
+  };
+
+  var reasonCounts = Object.create(null);
+  var kelompok = plan.skippedGroups.map(function(item, index) {
+    reasonCounts[item.alasan] = (reasonCounts[item.alasan] || 0) + 1;
+    var result = {
+      nomor: index + 1,
+      nama: item.nama,
+      konteks: item.konteks || [],
+      alasan: item.alasan,
+      keterangan: explanations[item.alasan] || 'Perlu ditinjau berdasarkan kode alasan dan data sumber.'
+    };
+    if (item.konteksBermasalah && item.konteksBermasalah.length) {
+      result.konteksBermasalah = item.konteksBermasalah;
+    }
+    return result;
+  });
+
+  return {
+    ok: plan.ok,
+    mode: 'READ_ONLY_SKIPPED_STUDENT_IDENTITY_REPORT_V60',
+    spreadsheetDiubah: false,
+    blockers: plan.blockers,
+    counts: {
+      jumlahKelompokDilewati: kelompok.length,
+      jumlahBarisAnomaliDilewati: plan.skippedRecords.length,
+      jumlahKelompokIdentitas: plan.counts.jumlahKelompokIdentitas,
+      jumlahAnakSudahMemilikiIdAman: plan.counts.jumlahAnakSiapDiberiId
+    },
+    ringkasanAlasan: reasonCounts,
+    kelompokDilewati: kelompok,
+    catatan: 'Laporan ini hanya membaca Spreadsheet. Tidak membuat/mengubah student_id, MasterSantri, Data, atau KeuanganSantri.'
+  };
+}
+
+function jalankanLaporanKelompokDilewatiSantriV60() {
+  var hasil = laporanKelompokDilewatiSantriV60();
+  Logger.log('LAPORAN_KELOMPOK_DILEWATI_V60: ' + JSON.stringify(hasil));
+  return hasil;
+}
