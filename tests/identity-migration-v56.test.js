@@ -128,3 +128,37 @@ test('penyimpanan baru dapat menghubungkan record dengan ID master yang sudah ad
   assert.match(backend, /record = identityAttachIdsV56\(sheetName, record, identityBuildLookupMapsV56\(ss\)\)/);
   assert.match(backend, /record = identityAttachIdsV56\(sheetName, record, identityMaps\)/);
 });
+
+
+test('audit keterkaitan riwayat menerima record_id terpilih dan bersifat read-only', () => {
+  const audit = section(backend, 'function auditKeterkaitanRiwayatSantriV56(targetRecordIds)', 'function applyIdentityMigrationV56(confirmation)');
+  assert.match(audit, /READ_ONLY_RELATIONSHIP_AUDIT/);
+  assert.match(audit, /identityReadRowsV56\(ss, 'Data'\)/);
+  assert.match(audit, /identityReadRowsV56\(ss, 'KeuanganSantri'\)/);
+  assert.match(audit, /identityReadRowsV56\(ss, 'FotoSantri'\)/);
+  assert.match(audit, /identityReadRowsV56\(ss, 'Pencapaian'\)/);
+  assert.match(audit, /referensiRecordId/);
+  assert.match(audit, /studentIdsPadaBarisTarget/);
+  assert.match(audit, /jenisRiwayat/);
+  assert.match(audit, /konteksLainDenganNamaSama/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
+});
+
+test('audit keterkaitan membedakan riwayat nama-konteks dari tautan ID langsung', () => {
+  const audit = section(backend, 'function auditKeterkaitanRiwayatSantriV56(targetRecordIds)', 'function applyIdentityMigrationV56(confirmation)');
+  assert.match(audit, /record_id mengidentifikasi satu baris/);
+  assert.match(audit, /directRecordIdReferences/);
+  assert.match(audit, /directStudentIdReferences/);
+  assert.match(audit, /nameKey\(row\.child_name\) === key/);
+  assert.match(audit, /contextKey\(row\) === ctx/);
+});
+
+
+test('preview identitas tidak menganggap absensi bertipe kosong sebagai baris master', () => {
+  const preview = section(backend, 'function previewIdentityMigrationV56()', 'function auditDetailBarisMasterSantriV56()');
+  assert.match(preview, /attendance_type/);
+  assert.match(preview, /attendance_status/);
+  assert.match(preview, /var isStudentMaster/);
+  assert.match(preview, /Data absensi/);
+  assert.match(preview, /if \(isStudentMaster\) addStudent\(r, 'Data master'\)/);
+});
