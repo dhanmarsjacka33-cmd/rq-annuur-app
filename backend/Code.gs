@@ -101,13 +101,13 @@ function identityBuildLookupMapsV56(ss) {
     if (!id) return;
     var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
     if (key) {
-      if (studentByKey[key] && studentByKey[key] !== id) studentByKey[key] = '';
-      else studentByKey[key] = id;
+      if (Object.prototype.hasOwnProperty.call(studentByKey, key) && studentByKey[key] !== id) studentByKey[key] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(studentByKey, key)) studentByKey[key] = id;
     }
     var nameKey = securityNormalizeNameV55(r.nama);
     if (nameKey) {
-      if (studentByName[nameKey] && studentByName[nameKey] !== id) studentByName[nameKey] = '';
-      else studentByName[nameKey] = id;
+      if (Object.prototype.hasOwnProperty.call(studentByName, nameKey) && studentByName[nameKey] !== id) studentByName[nameKey] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(studentByName, nameKey)) studentByName[nameKey] = id;
     }
   });
   identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
@@ -119,8 +119,8 @@ function identityBuildLookupMapsV56(ss) {
       if (Array.isArray(aliases)) aliases.forEach(function(alias) { keys.push(identityNormalizeTeacherKeyV56(alias)); });
     } catch (err) {}
     keys.filter(Boolean).forEach(function(key) {
-      if (guruByKey[key] && guruByKey[key] !== id) guruByKey[key] = '';
-      else guruByKey[key] = id;
+      if (Object.prototype.hasOwnProperty.call(guruByKey, key) && guruByKey[key] !== id) guruByKey[key] = '__CONFLICT__';
+      else if (!Object.prototype.hasOwnProperty.call(guruByKey, key)) guruByKey[key] = id;
     });
   });
   return { studentByKey: studentByKey, studentByName: studentByName, guruByKey: guruByKey };
@@ -132,15 +132,17 @@ function identityAttachIdsV56(sheetName, record, maps) {
   if (!copy.student_id && copy.child_name) {
     var exactStudent = identityNormalizeStudentKeyV56(copy.child_name, copy.unit, copy.kelas);
     var studentId = exactStudent && maps.studentByKey[exactStudent];
+    if (studentId === '__CONFLICT__') studentId = '';
     if (!studentId) {
       var nameKey = securityNormalizeNameV55(copy.child_name);
       studentId = nameKey && maps.studentByName[nameKey];
+      if (studentId === '__CONFLICT__') studentId = '';
     }
     if (studentId) copy.student_id = studentId;
   }
   if (!copy.guru_id && copy.guru) {
     var teacherKey = identityNormalizeTeacherKeyV56(copy.guru);
-    if (teacherKey && maps.guruByKey[teacherKey]) copy.guru_id = maps.guruByKey[teacherKey];
+    if (teacherKey && maps.guruByKey[teacherKey] && maps.guruByKey[teacherKey] !== '__CONFLICT__') copy.guru_id = maps.guruByKey[teacherKey];
   }
   return copy;
 }
@@ -237,8 +239,8 @@ function applyIdentityMigrationV56(confirmation) {
     var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
     var id = String(r.student_id || '').trim();
     if (!key || !id) return;
-    if (studentIds[key] && studentIds[key] !== id) studentIds[key] = '';
-    else studentIds[key] = id;
+    if (Object.prototype.hasOwnProperty.call(studentIds, key) && studentIds[key] !== id) studentIds[key] = '__CONFLICT__';
+    else if (!Object.prototype.hasOwnProperty.call(studentIds, key)) studentIds[key] = id;
   });
   var studentSheet = ss.getSheetByName('MasterSantri');
   var newStudentRows = [];
@@ -248,7 +250,7 @@ function applyIdentityMigrationV56(confirmation) {
       return;
     }
     if (Object.prototype.hasOwnProperty.call(studentIds, item.key)) {
-      if (!studentIds[item.key]) conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
+      if (studentIds[item.key] === '__CONFLICT__') conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
       return;
     }
     var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
@@ -262,7 +264,7 @@ function applyIdentityMigrationV56(confirmation) {
   var newGuruRows = [];
   preview.teachers.forEach(function(item) {
     if (Object.prototype.hasOwnProperty.call(existingGuruMaps.guruByKey, item.key)) {
-      if (!existingGuruMaps.guruByKey[item.key]) conflicts.push({ type: 'teacher', key: item.key, reason: 'Beberapa guru_id berbeda untuk identitas yang sama' });
+      if (existingGuruMaps.guruByKey[item.key] === '__CONFLICT__') conflicts.push({ type: 'teacher', key: item.key, reason: 'Beberapa guru_id berbeda untuk identitas yang sama' });
       return;
     }
     var id = 'GRU_' + Utilities.getUuid().replace(/-/g, '');
@@ -296,7 +298,7 @@ function applyIdentityMigrationV56(confirmation) {
         }
       } else if (!id && name && kind === 'teacher') {
         var teacherKey = identityNormalizeTeacherKeyV56(name);
-        id = teacherKey && maps.guruByKey[teacherKey];
+        id = teacherKey && maps.guruByKey[teacherKey];\n        if (id === '__CONFLICT__') id = '';
       }
       if (id && !currentId) count++;
       output.push([id || currentId]);
