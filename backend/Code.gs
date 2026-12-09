@@ -1547,6 +1547,376 @@ function terapkanPemetaanManualAdibaV56(konfirmasi) {
 
 
 
+
+/**
+ * Resolusi manual khusus Septian Sugiharto.
+ * Pengguna telah mengonfirmasi bahwa Septian di TPQ A dan TKQ B
+ * adalah anak yang sama. Transaksi keuangan tanpa konteks tidak ditautkan.
+ */
+function auditPemetaanManualSeptianV56() {
+  var targetName = 'Septian Sugiharto';
+  var targetKey = securityNormalizeNameV55(targetName);
+  var approvedContexts = [
+    { unit: 'TPQ', kelas: 'A' },
+    { unit: 'TKQ', kelas: 'B' }
+  ];
+
+  function clean(value) {
+    return value === null || value === undefined ? '' : String(value).trim();
+  }
+  function nameKey(value) {
+    return securityNormalizeNameV55(value);
+  }
+  function contextKey(row) {
+    return clean(row.unit).toLowerCase() + '|' + clean(row.kelas).toLowerCase();
+  }
+  function unique(values) {
+    var seen = Object.create(null);
+    return values.map(clean).filter(function(value) {
+      if (!value || seen['ID:' + value]) return false;
+      seen['ID:' + value] = true;
+      return true;
+    });
+  }
+  function strictMaster(row) {
+    return !clean(row.type) &&
+      !clean(row.attendance_type) &&
+      !clean(row.attendance_status) &&
+      !!clean(row.child_name) &&
+      !!clean(row.unit) &&
+      !!clean(row.kelas);
+  }
+  function countsByContext(rows) {
+    var counts = Object.create(null);
+    rows.forEach(function(row) {
+      var key = contextKey(row) || '(konteks kosong)';
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.keys(counts).sort().map(function(key) {
+      return { konteks: key, jumlah: counts[key] };
+    });
+  }
+
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var dataRows = identityReadRowsV56(ss, 'Data');
+  var financeRows = identityReadRowsV56(ss, 'KeuanganSantri');
+  var masterRows = identityReadRowsV56(ss, 'MasterSantri');
+  var photoRows = identityReadRowsV56(ss, 'FotoSantri');
+  var achievementRows = identityReadRowsV56(ss, 'Pencapaian');
+  var allowed = Object.create(null);
+  approvedContexts.forEach(function(context) {
+    allowed[context.unit.toLowerCase() + '|' + context.kelas.toLowerCase()] = true;
+  });
+
+  var sameNameData = dataRows.filter(function(row) { return nameKey(row.child_name) === targetKey; });
+  var scopedData = sameNameData.filter(function(row) { return !!allowed[contextKey(row)]; });
+  var outsideData = sameNameData.filter(function(row) { return !allowed[contextKey(row)]; });
+  var scopedMasters = scopedData.filter(strictMaster);
+  var sameNameFinance = financeRows.filter(function(row) { return nameKey(row.child_name) === targetKey; });
+  var sameNameMasterRows = masterRows.filter(function(row) { return nameKey(row.nama) === targetKey; });
+  var sameNamePhotos = photoRows.filter(function(row) { return nameKey(row.child_name) === targetKey; });
+  var sameNameAchievements = achievementRows.filter(function(row) { return nameKey(row.child_name) === targetKey; });
+
+  var approvedMasterContexts = [];
+  sameNameMasterRows.forEach(function(row) {
+    var baseContext = contextKey(row);
+    if (baseContext !== '|' && !allowed[baseContext] && approvedMasterContexts.indexOf(baseContext) === -1) {
+      approvedMasterContexts.push(baseContext);
+    }
+    try {
+      var savedContexts = JSON.parse(String(row.contexts_json || '[]'));
+      if (Array.isArray(savedContexts)) savedContexts.forEach(function(value) {
+        var context = clean(value).toLowerCase();
+        if (context && !allowed[context] && approvedMasterContexts.indexOf(context) === -1) {
+          approvedMasterContexts.push(context);
+        }
+      });
+    } catch (err) {
+      if (clean(row.contexts_json)) approvedMasterContexts.push('(contexts_json tidak valid)');
+    }
+  });
+
+  var masterPerContext = approvedContexts.map(function(context) {
+    var key = context.unit.toLowerCase() + '|' + context.kelas.toLowerCase();
+    return {
+      konteks: key,
+      jumlahMaster: scopedMasters.filter(function(row) { return contextKey(row) === key; }).length
+    };
+  });
+  var ids = unique(scopedData.map(function(row) { return row.student_id; })
+    .concat(sameNameMasterRows.map(function(row) { return row.student_id; })));
+  var conflicts = [];
+
+  if (outsideData.length) conflicts.push({
+    kode: 'DATA_DI_LUAR_KONTEKS_DISETUJUI',
+    pesan: 'Ada baris Data bernama sama di luar TPQ A dan TKQ B. Pemetaan dihentikan.',
+    jumlah: outsideData.length,
+    konteks: countsByContext(outsideData)
+  });
+  if (!masterPerContext.some(function(item) { return item.konteks === 'tpq|a' && item.jumlahMaster > 0; })) {
+    conflicts.push({
+      kode: 'MASTER_TPQ_A_TIDAK_DITEMUKAN',
+      pesan: 'Baris master TPQ A yang menjadi konteks utama tidak ditemukan.'
+    });
+  }
+  if (sameNameMasterRows.length > 1) conflicts.push({
+    kode: 'MASTER_SANTRI_BERULANG',
+    pesan: 'Sudah ada lebih dari satu baris MasterSantri untuk nama ini.',
+    jumlah: sameNameMasterRows.length
+  });
+  if (approvedMasterContexts.length) conflicts.push({
+    kode: 'KONTEKS_MASTER_SANTRI_BELUM_DISEPAKATI',
+    pesan: 'MasterSantri sudah memiliki konteks lain yang belum dikonfirmasi.',
+    konteks: approvedMasterContexts
+  });
+  if (ids.length > 1) conflicts.push({
+    kode: 'STUDENT_ID_BERBEDA',
+    pesan: 'Ditemukan lebih dari satu student_id pada Data/master yang disetujui.',
+    studentIds: ids
+  });
+
+  var dataSheet = ss.getSheetByName('Data');
+  var masterSheet = ss.getSheetByName('MasterSantri');
+  [
+    { sheet: dataSheet, name: 'Data' },
+    { sheet: masterSheet, name: 'MasterSantri' }
+  ].forEach(function(item) {
+    if (!item.sheet) {
+      conflicts.push({ kode: 'SHEET_TIDAK_DITEMUKAN', sheet: item.name });
+      return;
+    }
+    var headers = item.sheet.getRange(1, 1, 1, item.sheet.getLastColumn()).getValues()[0].map(clean);
+    if (headers.indexOf('student_id') < 0) conflicts.push({
+      kode: 'KOLOM_STUDENT_ID_TIDAK_DITEMUKAN',
+      sheet: item.name
+    });
+  });
+
+  var candidateId = ids.length === 1 ? ids[0] : '';
+  if (candidateId) {
+    var collisionSheets = [
+      { name: 'Data', rows: dataRows, nameField: 'child_name' },
+      { name: 'KeuanganSantri', rows: financeRows, nameField: 'child_name' },
+      { name: 'FotoSantri', rows: photoRows, nameField: 'child_name' },
+      { name: 'Pencapaian', rows: achievementRows, nameField: 'child_name' },
+      { name: 'MasterSantri', rows: masterRows, nameField: 'nama' }
+    ];
+    var collisions = [];
+    collisionSheets.forEach(function(item) {
+      item.rows.forEach(function(row) {
+        if (clean(row.student_id) === candidateId && nameKey(row[item.nameField]) !== targetKey) {
+          collisions.push({ sheet: item.name, baris: row.__row, nama: clean(row[item.nameField]) });
+        }
+      });
+    });
+    if (collisions.length) conflicts.push({
+      kode: 'STUDENT_ID_DIPAKAI_NAMA_LAIN',
+      pesan: 'Student ID kandidat sudah dipakai oleh nama lain.',
+      rincian: collisions.slice(0, 20)
+    });
+  }
+
+  return {
+    ok: true,
+    mode: 'READ_ONLY_MANUAL_IDENTITY_PREVIEW',
+    nama: targetName,
+    keputusanPengguna: 'Anak yang sama pada TPQ A dan TKQ B',
+    konteksDisetujui: approvedContexts,
+    tidakMengubahSpreadsheet: true,
+    bisaDiterapkanDenganPersetujuanTerpisah: conflicts.length === 0,
+    studentIdYangSudahAda: candidateId,
+    jumlahBarisDataDalamKonteksDisetujui: scopedData.length,
+    jumlahBarisMasterDalamKonteksDisetujui: scopedMasters.length,
+    rincianMaster: scopedMasters.map(function(row) {
+      return {
+        baris: row.__row,
+        record_id: clean(row.record_id),
+        unit: clean(row.unit),
+        kelas: clean(row.kelas),
+        student_id: clean(row.student_id)
+      };
+    }),
+    masterPerKonteks: masterPerContext,
+    barisDataPerKonteksDisetujui: countsByContext(scopedData),
+    jumlahTransaksiKeuanganBernamaSamaTidakDitautkan: sameNameFinance.length,
+    keuanganPerKonteks: countsByContext(sameNameFinance),
+    jumlahFotoBernamaSamaTidakDiubah: sameNamePhotos.length,
+    jumlahPencapaianBernamaSamaTidakDiubah: sameNameAchievements.length,
+    jumlahBarisMasterSantriBernamaSama: sameNameMasterRows.length,
+    studentIdsDitemukan: ids,
+    konflik: conflicts
+  };
+}
+
+/**
+ * Pemetaan Septian hanya untuk TPQ A dan TKQ B.
+ * Transaksi KeuanganSantri yang tidak memiliki unit/kelas sengaja tidak disentuh.
+ */
+function terapkanPemetaanManualSeptianV56(konfirmasi) {
+  var requiredConfirmation = 'SETUJUI_PEMETAAN_SEPTIAN_SUGIHARTO_V56';
+  if (String(konfirmasi || '') !== requiredConfirmation) {
+    return {
+      ok: false,
+      mode: 'MANUAL_IDENTITY_MAPPING_BLOCKED',
+      error: 'KONFIRMASI_DIBUTUHKAN',
+      pesan: 'Pemetaan belum dijalankan. Token persetujuan khusus wajib diberikan.'
+    };
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    return {
+      ok: false,
+      mode: 'MANUAL_IDENTITY_MAPPING_BLOCKED',
+      error: 'LOCK_TIMEOUT',
+      pesan: 'Ada proses Spreadsheet lain yang sedang berjalan. Tidak ada perubahan dilakukan.'
+    };
+  }
+
+  try {
+    var preview = auditPemetaanManualSeptianV56();
+    if (!preview.ok || !preview.bisaDiterapkanDenganPersetujuanTerpisah) {
+      return {
+        ok: false,
+        mode: 'MANUAL_IDENTITY_MAPPING_BLOCKED',
+        pesan: 'Audit ulang menemukan konflik. Tidak ada pemetaan yang diterapkan.',
+        audit: preview
+      };
+    }
+
+    var targetName = 'Septian Sugiharto';
+    var targetKey = securityNormalizeNameV55(targetName);
+    var approvedContexts = [
+      { unit: 'TPQ', kelas: 'A' },
+      { unit: 'TKQ', kelas: 'B' }
+    ];
+    var allowed = Object.create(null);
+    approvedContexts.forEach(function(context) {
+      allowed[context.unit.toLowerCase() + '|' + context.kelas.toLowerCase()] = true;
+    });
+    function clean(value) {
+      return value === null || value === undefined ? '' : String(value).trim();
+    }
+    function nameKey(value) {
+      return securityNormalizeNameV55(value);
+    }
+    function contextKey(row) {
+      return clean(row.unit).toLowerCase() + '|' + clean(row.kelas).toLowerCase();
+    }
+
+    var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+    var dataSheet = ss.getSheetByName('Data');
+    var masterSheet = ss.getSheetByName('MasterSantri');
+    var dataValues = dataSheet.getDataRange().getValues();
+    var dataHeaders = dataValues[0].map(clean);
+    var dataIdIndex = dataHeaders.indexOf('student_id');
+    var dataNameIndex = dataHeaders.indexOf('child_name');
+    var dataUnitIndex = dataHeaders.indexOf('unit');
+    var dataClassIndex = dataHeaders.indexOf('kelas');
+    if ([dataIdIndex, dataNameIndex, dataUnitIndex, dataClassIndex].some(function(index) { return index < 0; })) {
+      throw new Error('Kolom identitas Data tidak lengkap.');
+    }
+
+    var masterValues = masterSheet.getDataRange().getValues();
+    var masterHeaders = masterValues[0].map(clean);
+    var masterIdIndex = masterHeaders.indexOf('student_id');
+    var masterUnitIndex = masterHeaders.indexOf('unit');
+    var masterClassIndex = masterHeaders.indexOf('kelas');
+    var masterContextsIndex = masterHeaders.indexOf('contexts_json');
+    var masterUpdatedIndex = masterHeaders.indexOf('updated_at');
+    if (masterIdIndex < 0) throw new Error('Kolom student_id MasterSantri tidak ditemukan.');
+
+    var existingMasterRows = identityReadRowsV56(ss, 'MasterSantri').filter(function(row) {
+      return nameKey(row.nama) === targetKey;
+    });
+    if (existingMasterRows.length > 1) {
+      throw new Error('MasterSantri berubah sejak audit: lebih dari satu baris untuk Septian.');
+    }
+
+    var studentId = preview.studentIdYangSudahAda ||
+      ('STU_' + Utilities.getUuid().replace(/-/g, ''));
+    var now = new Date();
+    if (existingMasterRows.length === 1) {
+      var masterRow = existingMasterRows[0];
+      var currentMasterId = clean(masterRow.student_id);
+      if (currentMasterId && currentMasterId !== studentId) {
+        throw new Error('student_id MasterSantri berubah sejak audit.');
+      }
+      var savedContexts = [];
+      try {
+        var parsedContexts = JSON.parse(String(masterRow.contexts_json || '[]'));
+        if (Array.isArray(parsedContexts)) savedContexts = parsedContexts.map(clean).filter(Boolean);
+      } catch (err) {}
+      approvedContexts.forEach(function(context) {
+        var key = context.unit.toLowerCase() + '|' + context.kelas.toLowerCase();
+        if (savedContexts.indexOf(key) === -1) savedContexts.push(key);
+      });
+      if (!currentMasterId) masterSheet.getRange(masterRow.__row, masterIdIndex + 1).setValue(studentId);
+      if (masterUnitIndex >= 0 && !clean(masterRow.unit)) masterSheet.getRange(masterRow.__row, masterUnitIndex + 1).setValue('TPQ');
+      if (masterClassIndex >= 0 && !clean(masterRow.kelas)) masterSheet.getRange(masterRow.__row, masterClassIndex + 1).setValue('A');
+      if (masterContextsIndex >= 0) masterSheet.getRange(masterRow.__row, masterContextsIndex + 1).setValue(JSON.stringify(savedContexts));
+      if (masterUpdatedIndex >= 0) masterSheet.getRange(masterRow.__row, masterUpdatedIndex + 1).setValue(now);
+    } else {
+      var newMaster = masterHeaders.map(function(header) {
+        if (header === 'student_id') return studentId;
+        if (header === 'nama') return targetName;
+        if (header === 'unit') return 'TPQ';
+        if (header === 'kelas') return 'A';
+        if (header === 'status') return 'aktif';
+        if (header === 'contexts_json') return JSON.stringify(approvedContexts.map(function(context) {
+          return context.unit.toLowerCase() + '|' + context.kelas.toLowerCase();
+        }));
+        if (header === 'created_at' || header === 'updated_at') return now;
+        return '';
+      });
+      masterSheet.appendRow(newMaster);
+    }
+
+    var output = [];
+    var updatedCount = 0;
+    for (var i = 1; i < dataValues.length; i++) {
+      var rowName = nameKey(dataValues[i][dataNameIndex]) === targetKey;
+      var rowContext = clean(dataValues[i][dataUnitIndex]).toLowerCase() + '|' +
+        clean(dataValues[i][dataClassIndex]).toLowerCase();
+      var currentId = clean(dataValues[i][dataIdIndex]);
+      if (rowName && allowed[rowContext]) {
+        if (currentId && currentId !== studentId) {
+          throw new Error('Konflik student_id pada Data baris ' + (i + 1));
+        }
+        if (!currentId) updatedCount++;
+        currentId = studentId;
+      }
+      output.push([currentId]);
+    }
+    if (updatedCount) dataSheet.getRange(2, dataIdIndex + 1, output.length, 1).setValues(output);
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true,
+      mode: 'APPLIED_MANUAL_IDENTITY_MAPPING',
+      nama: targetName,
+      student_id: studentId,
+      konteksDisetujui: approvedContexts,
+      masterSantri: existingMasterRows.length ? 'DIPERBARUI' : 'DIBUAT',
+      barisDataDiberiStudentId: updatedCount,
+      transaksiKeuanganTidakDiubah: true,
+      fotoPencapaianDanAkunTidakDiubah: true,
+      barisMasterDataTidakDihapus: true,
+      pesan: 'Pemetaan diterapkan hanya pada TPQ A dan TKQ B. Transaksi tanpa konteks tetap tidak ditautkan.'
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      mode: 'MANUAL_IDENTITY_MAPPING_ERROR',
+      pesan: 'Pemetaan terhenti. Tidak ada penghapusan data. Periksa hasil audit terbaru.',
+      error: String(error && error.message ? error.message : error)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   let akun = ss.getSheetByName('Akun');
