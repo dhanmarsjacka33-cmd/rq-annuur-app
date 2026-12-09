@@ -75,7 +75,7 @@ function identityNormalizeStudentKeyV56(name, unit, kelas) {
 function identityNormalizeTeacherKeyV56(name) {
   var raw = String(name || '').trim();
   var baseRaw = raw;
-  var degreeSuffix = /[,\s]+(S\.?Pd\.?|S\.?Ag\.?|M\.?Pd\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?|M\.?Hum\.?)\s*$/i;
+  var degreeSuffix = /[,\s]+(S\.?Pd\.?I?\.?|M\.?Pd\.?I?\.?|S\.?Ag\.?|S\.?Kom\.?|S\.?Si\.?|M\.?Si\.?|S\.?E\.?|M\.?E\.?|S\.?Sos\.?|M\.?Sos\.?|S\.?Th\.?I?\.?|M\.?Th\.?I?\.?|M\.?Hum\.?|S\.?H\.?|M\.?H\.?|S\.?Psi\.?|M\.?Psi\.?|S\.?T\.?|M\.?T\.?)\s*$/i;
   while (degreeSuffix.test(baseRaw)) baseRaw = baseRaw.replace(degreeSuffix, '');
   var base = securityNormalizeNameV55(baseRaw);
   if (base === 'sifa fauziah') return 'sifa fauziah';
