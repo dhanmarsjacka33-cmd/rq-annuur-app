@@ -64,12 +64,10 @@ function normalizeStudentName(value) {
 // Tidak membuat ID atau mengubah baris lama sampai migrasi disetujui.
 // ============================================================
 
+// student_id tidak bergantung pada kelas/unit karena santri bisa pindah kelas.
+// Nama yang sama di beberapa konteks ditandai ambigu dan tidak dimigrasikan otomatis.
 function identityNormalizeStudentKeyV56(name, unit, kelas) {
-  return [
-    securityNormalizeNameV55(name),
-    String(unit || '').trim().toLowerCase(),
-    String(kelas || '').trim().toLowerCase()
-  ].join('|');
+  return securityNormalizeNameV55(name);
 }
 
 // Gelar hanya diabaikan untuk alias Sifa Fauziah yang sudah dikonfirmasi
@@ -163,7 +161,10 @@ function previewIdentityMigrationV56() {
     var kelas = String(row.kelas || '').trim();
     if (!name || !unit || !kelas) return;
     var key = identityNormalizeStudentKeyV56(name, unit, kelas);
-    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, sources: {}, rows: 0, active: false };
+    if (!students[key]) students[key] = { key: key, name: name, unit: unit, kelas: kelas, contexts: [], sources: {}, rows: 0, active: false, ambiguous: false };
+    var contextKey = unit.toLowerCase() + '|' + kelas.toLowerCase();
+    if (students[key].contexts.indexOf(contextKey) === -1) students[key].contexts.push(contextKey);
+    if (students[key].contexts.length > 1) students[key].ambiguous = true;
     students[key].sources[source] = (students[key].sources[source] || 0) + 1;
     if (source === 'Data master') students[key].active = true;
     students[key].rows++;
@@ -239,6 +240,10 @@ function applyIdentityMigrationV56(confirmation) {
   var studentSheet = ss.getSheetByName('MasterSantri');
   var newStudentRows = [];
   preview.students.forEach(function(item) {
+    if (item.ambiguous) {
+      conflicts.push({ type: 'student', key: item.key, reason: 'Nama santri muncul pada lebih dari satu kombinasi unit/kelas; perlu verifikasi agar tidak salah menggabungkan orang' });
+      return;
+    }
     if (Object.prototype.hasOwnProperty.call(studentIds, item.key)) {
       if (!studentIds[item.key]) conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
       return;
