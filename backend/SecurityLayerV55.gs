@@ -292,7 +292,7 @@ function securityTeacherCanWriteDataV55(record) {
 
 function securityNormalizeTeacherIdentityV56(value) {
   var normalized = securityNormalizeNameV55(value);
-  var base = normalized.replace(/(?:\\s+(?:(?:s|m)\\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\\s+i)?|amd))+$/g, '').trim();
+  var base = normalized.replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '').trim();
   return base === 'sifa fauziah' ? 'sifa fauziah' : normalized;
 }
 
