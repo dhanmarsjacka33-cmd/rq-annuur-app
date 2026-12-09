@@ -109,15 +109,16 @@ test('audit rinci baris master santri tetap read-only', () => {
   assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet/);
 });
 
-test('audit lanjutan seluruh baris master menyediakan paginasi dan pembanding isi secara read-only', () => {
+test('audit lanjutan memisahkan master dari baris absensi dan tetap read-only', () => {
   const audit = section(backend, 'function auditLanjutanBarisMasterSantriV56(', 'function applyIdentityMigrationV56(confirmation)');
-  assert.match(audit, /totalIdentitasBerulang/);
-  assert.match(audit, /totalBarisDalamIdentitasBerulang/);
+  assert.match(audit, /function isMasterStudentRow/);
+  assert.match(audit, /attendance_type/);
+  assert.match(audit, /attendance_status/);
+  assert.match(audit, /totalIdentitasKandidat/);
+  assert.match(audit, /totalBarisMasterDalamKandidat/);
+  assert.match(audit, /konteksDenganBarisBerulang/);
   assert.match(audit, /nextOffset/);
-  assert.match(audit, /kolomBerbedaSelainRecordId/);
-  assert.match(audit, /kolomTerisi/);
-  assert.match(audit, /Math\.min\(10/);
-  assert.match(audit, /group\.rows\.length > 1/);
+  assert.match(audit, /Math\.min\(5/);
   assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
 });
 
