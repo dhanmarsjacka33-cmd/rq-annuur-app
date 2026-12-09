@@ -989,6 +989,138 @@ function auditKesiapanAbsensiBendaharaV56(namaSantri, unitTarget, kelasTarget) {
 }
 
 
+function applyIdentityMigrationV56(confirmation) {
+  if (String(confirmation || '') !== 'SETUJUI_MIGRASI_IDENTITAS_V56') {
+    return { ok: false, error: 'KONFIRMASI_DIBUTUHKAN', message: 'Gunakan token SETUJUI_MIGRASI_IDENTITAS_V56 setelah memeriksa preview.' };
+  }
+
+  checkAndInitSheets();
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var preview = previewIdentityMigrationV56();
+  var now = new Date();
+  var conflicts = [];
+
+  var existingStudents = identityReadRowsV56(ss, 'MasterSantri');
+  var studentIds = {};
+  existingStudents.forEach(function(r) {
+    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+    var id = String(r.student_id || '').trim();
+    if (!key || !id) return;
+    if (Object.prototype.hasOwnProperty.call(studentIds, key) && studentIds[key] !== id) studentIds[key] = '__CONFLICT__';
+    else if (!Object.prototype.hasOwnProperty.call(studentIds, key)) studentIds[key] = id;
+  });
+  var studentSheet = ss.getSheetByName('MasterSantri');
+  var newStudentRows = [];
+  preview.students.forEach(function(item) {
+    if (item.ambiguous) {
+      conflicts.push({ type: 'student', key: item.key, reason: 'Nama santri muncul pada lebih dari satu kombinasi unit/kelas; perlu verifikasi agar tidak salah menggabungkan orang' });
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(studentIds, item.key)) {
+      if (studentIds[item.key] === '__CONFLICT__') conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
+      return;
+    }
+    var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
+    studentIds[item.key] = id;
+    newStudentRows.push({ student_id: id, nama: item.name, unit: item.unit, kelas: item.kelas, status: item.active ? 'aktif' : 'arsip', contexts_json: JSON.stringify(item.contexts), created_at: now, updated_at: now });
+  });
+  if (newStudentRows.length) {
+    var studentHeaders = studentSheet.getRange(1, 1, 1, studentSheet.getLastColumn()).getValues()[0].map(function(h) { return String(h || '').trim(); });
+    var studentValues = newStudentRows.map(function(item) { return studentHeaders.map(function(h) { return item[h] !== undefined ? item[h] : ''; }); });
+    studentSheet.getRange(studentSheet.getLastRow() + 1, 1, studentValues.length, studentHeaders.length).setValues(studentValues);
+  }
+
+  var existingGuruMaps = identityBuildLookupMapsV56(ss);
+  var guruSheet = ss.getSheetByName('MasterGuru');
+  var newGuruRows = [];
+  preview.teachers.forEach(function(item) {
+    if (Object.prototype.hasOwnProperty.call(existingGuruMaps.guruByKey, item.key)) {
+      if (existingGuruMaps.guruByKey[item.key] === '__CONFLICT__') conflicts.push({ type: 'teacher', key: item.key, reason: 'Beberapa guru_id berbeda untuk identitas yang sama' });
+      return;
+    }
+    var id = 'GRU_' + Utilities.getUuid().replace(/-/g, '');
+    existingGuruMaps.guruByKey[item.key] = id;
+    newGuruRows.push([id, item.canonicalName, item.key, JSON.stringify(item.aliases), item.active ? 'aktif' : 'nonaktif', now, now]);
+  });
+  if (newGuruRows.length) guruSheet.getRange(guruSheet.getLastRow() + 1, 1, newGuruRows.length, 7).setValues(newGuruRows);
+
+  var maps = identityBuildLookupMapsV56(ss);
+  var updated = {};
+  function fillIdColumn(sheetName, idHeader, kind) {
+    var sheet = ss.getSheetByName(sheetName);
+    if (!sheet || sheet.getLastRow() < 2) return 0;
+    var values = sheet.getDataRange().getValues();
+    var headers = values[0].map(function(h) { return String(h || '').trim(); });
+    var idIndex = headers.indexOf(idHeader);
+    var nameIndex = headers.indexOf(arguments.length > 3 && arguments[3] ? arguments[3] : (kind === 'student' ? 'child_name' : 'guru'));
+    if (idIndex < 0 || nameIndex < 0) return 0;
+    var unitIndex = headers.indexOf('unit'), classIndex = headers.indexOf('kelas');
+    var output = [], count = 0;
+    for (var i = 1; i < values.length; i++) {
+      var currentId = String(values[i][idIndex] || '').trim();
+      var id = currentId;
+      var name = String(values[i][nameIndex] || '').trim();
+      if (!id && name && kind === 'student') {
+        id = identityResolveStudentIdV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex], maps);
+      } else if (!id && name && kind === 'teacher') {
+        var teacherKey = identityNormalizeTeacherKeyV56(name);
+        id = teacherKey && maps.guruByKey[teacherKey];
+        if (id === '__CONFLICT__') id = '';
+      }
+      if (id && !currentId) count++;
+      output.push([id || currentId]);
+    }
+    if (count) sheet.getRange(2, idIndex + 1, output.length, 1).setValues(output);
+    return count;
+  }
+
+  updated.DataStudent = fillIdColumn('Data', 'student_id', 'student');
+  updated.DataGuru = fillIdColumn('Data', 'guru_id', 'teacher');
+  updated.KeuanganSantri = fillIdColumn('KeuanganSantri', 'student_id', 'student');
+  updated.FotoSantri = fillIdColumn('FotoSantri', 'student_id', 'student');
+  updated.Pencapaian = fillIdColumn('Pencapaian', 'student_id', 'student');
+  updated.AbsensiGuru = fillIdColumn('AbsensiGuru', 'guru_id', 'teacher');
+  updated.RekapGaji = fillIdColumn('RekapGaji', 'guru_id', 'teacher');
+  updated.AkunGuru = fillIdColumn('Akun', 'guru_id', 'teacher', 'Nama_Terkait');
+
+  var akun = ss.getSheetByName('Akun');
+  if (akun && akun.getLastRow() > 1) {
+    var accountData = akun.getDataRange().getValues();
+    var accountHeaders = accountData[0].map(function(h) { return String(h || '').trim(); });
+    var nameCol = accountHeaders.indexOf('Nama_Terkait');
+    var roleCol = accountHeaders.indexOf('Role');
+    var idsCol = accountHeaders.indexOf('student_ids');
+    if (nameCol >= 0 && roleCol >= 0 && idsCol >= 0) {
+      var out = [], changed = 0;
+      for (var a = 1; a < accountData.length; a++) {
+        var current = String(accountData[a][idsCol] || '').trim();
+        var role = String(accountData[a][roleCol] || '').trim().toLowerCase();
+        var ids = [];
+        if (!current && role === 'wali') {
+          String(accountData[a][nameCol] || '').split(',').map(function(n) {
+            var key = securityNormalizeNameV55(n);
+            if (key && maps.studentByName[key] && maps.studentByName[key] !== '__CONFLICT__' && ids.indexOf(maps.studentByName[key]) === -1) ids.push(maps.studentByName[key]);
+          });
+          if (ids.length) changed++;
+          current = ids.join(',');
+        }
+        out.push([current]);
+      }
+      if (changed) akun.getRange(2, idsCol + 1, out.length, 1).setValues(out);
+      updated.AkunWali = changed;
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'APPLIED_FILL_BLANK_IDS',
+    created: { students: newStudentRows.length, teachers: newGuruRows.length },
+    updated: updated,
+    conflicts: conflicts,
+    message: 'ID dibuat dan hanya kolom ID yang kosong diisi. ID lama yang sudah terisi tidak ditimpa.'
+  };
+}
+
 /**
  * Resolusi manual khusus Adiba Sabrina Ghania.
  *
@@ -1413,137 +1545,7 @@ function terapkanPemetaanManualAdibaV56(konfirmasi) {
 }
 
 
-function applyIdentityMigrationV56(confirmation) {
-  if (String(confirmation || '') !== 'SETUJUI_MIGRASI_IDENTITAS_V56') {
-    return { ok: false, error: 'KONFIRMASI_DIBUTUHKAN', message: 'Gunakan token SETUJUI_MIGRASI_IDENTITAS_V56 setelah memeriksa preview.' };
-  }
 
-  checkAndInitSheets();
-  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  var preview = previewIdentityMigrationV56();
-  var now = new Date();
-  var conflicts = [];
-
-  var existingStudents = identityReadRowsV56(ss, 'MasterSantri');
-  var studentIds = {};
-  existingStudents.forEach(function(r) {
-    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
-    var id = String(r.student_id || '').trim();
-    if (!key || !id) return;
-    if (Object.prototype.hasOwnProperty.call(studentIds, key) && studentIds[key] !== id) studentIds[key] = '__CONFLICT__';
-    else if (!Object.prototype.hasOwnProperty.call(studentIds, key)) studentIds[key] = id;
-  });
-  var studentSheet = ss.getSheetByName('MasterSantri');
-  var newStudentRows = [];
-  preview.students.forEach(function(item) {
-    if (item.ambiguous) {
-      conflicts.push({ type: 'student', key: item.key, reason: 'Nama santri muncul pada lebih dari satu kombinasi unit/kelas; perlu verifikasi agar tidak salah menggabungkan orang' });
-      return;
-    }
-    if (Object.prototype.hasOwnProperty.call(studentIds, item.key)) {
-      if (studentIds[item.key] === '__CONFLICT__') conflicts.push({ type: 'student', key: item.key, reason: 'Beberapa student_id berbeda untuk identitas yang sama' });
-      return;
-    }
-    var id = 'STU_' + Utilities.getUuid().replace(/-/g, '');
-    studentIds[item.key] = id;
-    newStudentRows.push({ student_id: id, nama: item.name, unit: item.unit, kelas: item.kelas, status: item.active ? 'aktif' : 'arsip', contexts_json: JSON.stringify(item.contexts), created_at: now, updated_at: now });
-  });
-  if (newStudentRows.length) {
-    var studentHeaders = studentSheet.getRange(1, 1, 1, studentSheet.getLastColumn()).getValues()[0].map(function(h) { return String(h || '').trim(); });
-    var studentValues = newStudentRows.map(function(item) { return studentHeaders.map(function(h) { return item[h] !== undefined ? item[h] : ''; }); });
-    studentSheet.getRange(studentSheet.getLastRow() + 1, 1, studentValues.length, studentHeaders.length).setValues(studentValues);
-  }
-
-  var existingGuruMaps = identityBuildLookupMapsV56(ss);
-  var guruSheet = ss.getSheetByName('MasterGuru');
-  var newGuruRows = [];
-  preview.teachers.forEach(function(item) {
-    if (Object.prototype.hasOwnProperty.call(existingGuruMaps.guruByKey, item.key)) {
-      if (existingGuruMaps.guruByKey[item.key] === '__CONFLICT__') conflicts.push({ type: 'teacher', key: item.key, reason: 'Beberapa guru_id berbeda untuk identitas yang sama' });
-      return;
-    }
-    var id = 'GRU_' + Utilities.getUuid().replace(/-/g, '');
-    existingGuruMaps.guruByKey[item.key] = id;
-    newGuruRows.push([id, item.canonicalName, item.key, JSON.stringify(item.aliases), item.active ? 'aktif' : 'nonaktif', now, now]);
-  });
-  if (newGuruRows.length) guruSheet.getRange(guruSheet.getLastRow() + 1, 1, newGuruRows.length, 7).setValues(newGuruRows);
-
-  var maps = identityBuildLookupMapsV56(ss);
-  var updated = {};
-  function fillIdColumn(sheetName, idHeader, kind) {
-    var sheet = ss.getSheetByName(sheetName);
-    if (!sheet || sheet.getLastRow() < 2) return 0;
-    var values = sheet.getDataRange().getValues();
-    var headers = values[0].map(function(h) { return String(h || '').trim(); });
-    var idIndex = headers.indexOf(idHeader);
-    var nameIndex = headers.indexOf(arguments.length > 3 && arguments[3] ? arguments[3] : (kind === 'student' ? 'child_name' : 'guru'));
-    if (idIndex < 0 || nameIndex < 0) return 0;
-    var unitIndex = headers.indexOf('unit'), classIndex = headers.indexOf('kelas');
-    var output = [], count = 0;
-    for (var i = 1; i < values.length; i++) {
-      var currentId = String(values[i][idIndex] || '').trim();
-      var id = currentId;
-      var name = String(values[i][nameIndex] || '').trim();
-      if (!id && name && kind === 'student') {
-        id = identityResolveStudentIdV56(name, unitIndex < 0 ? '' : values[i][unitIndex], classIndex < 0 ? '' : values[i][classIndex], maps);
-      } else if (!id && name && kind === 'teacher') {
-        var teacherKey = identityNormalizeTeacherKeyV56(name);
-        id = teacherKey && maps.guruByKey[teacherKey];
-        if (id === '__CONFLICT__') id = '';
-      }
-      if (id && !currentId) count++;
-      output.push([id || currentId]);
-    }
-    if (count) sheet.getRange(2, idIndex + 1, output.length, 1).setValues(output);
-    return count;
-  }
-
-  updated.DataStudent = fillIdColumn('Data', 'student_id', 'student');
-  updated.DataGuru = fillIdColumn('Data', 'guru_id', 'teacher');
-  updated.KeuanganSantri = fillIdColumn('KeuanganSantri', 'student_id', 'student');
-  updated.FotoSantri = fillIdColumn('FotoSantri', 'student_id', 'student');
-  updated.Pencapaian = fillIdColumn('Pencapaian', 'student_id', 'student');
-  updated.AbsensiGuru = fillIdColumn('AbsensiGuru', 'guru_id', 'teacher');
-  updated.RekapGaji = fillIdColumn('RekapGaji', 'guru_id', 'teacher');
-  updated.AkunGuru = fillIdColumn('Akun', 'guru_id', 'teacher', 'Nama_Terkait');
-
-  var akun = ss.getSheetByName('Akun');
-  if (akun && akun.getLastRow() > 1) {
-    var accountData = akun.getDataRange().getValues();
-    var accountHeaders = accountData[0].map(function(h) { return String(h || '').trim(); });
-    var nameCol = accountHeaders.indexOf('Nama_Terkait');
-    var roleCol = accountHeaders.indexOf('Role');
-    var idsCol = accountHeaders.indexOf('student_ids');
-    if (nameCol >= 0 && roleCol >= 0 && idsCol >= 0) {
-      var out = [], changed = 0;
-      for (var a = 1; a < accountData.length; a++) {
-        var current = String(accountData[a][idsCol] || '').trim();
-        var role = String(accountData[a][roleCol] || '').trim().toLowerCase();
-        var ids = [];
-        if (!current && role === 'wali') {
-          String(accountData[a][nameCol] || '').split(',').map(function(n) {
-            var key = securityNormalizeNameV55(n);
-            if (key && maps.studentByName[key] && maps.studentByName[key] !== '__CONFLICT__' && ids.indexOf(maps.studentByName[key]) === -1) ids.push(maps.studentByName[key]);
-          });
-          if (ids.length) changed++;
-          current = ids.join(',');
-        }
-        out.push([current]);
-      }
-      if (changed) akun.getRange(2, idsCol + 1, out.length, 1).setValues(out);
-      updated.AkunWali = changed;
-    }
-  }
-
-  return {
-    ok: true,
-    mode: 'APPLIED_FILL_BLANK_IDS',
-    created: { students: newStudentRows.length, teachers: newGuruRows.length },
-    updated: updated,
-    conflicts: conflicts,
-    message: 'ID dibuat dan hanya kolom ID yang kosong diisi. ID lama yang sudah terisi tidak ditimpa.'
-  };
-}
 
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
