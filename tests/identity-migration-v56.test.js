@@ -215,3 +215,40 @@ test('student ID untuk identitas multi-konteks wajib memiliki unit dan kelas yan
   assert.equal(api('Adiba Sabrina Ghania', '', '', maps), '');
   assert.equal(api('Adiba Sabrina Ghania', 'Bimbel', '', maps), '');
 });
+
+
+test('audit pemetaan manual Septian membatasi dua konteks yang dikonfirmasi dan tidak mengubah transaksi', () => {
+  const audit = section(backend, 'function auditPemetaanManualSeptianV56()', 'function terapkanPemetaanManualSeptianV56(konfirmasi)');
+  assert.match(audit, /Septian Sugiharto/);
+  assert.match(audit, /unit: 'TPQ', kelas: 'A'/);
+  assert.match(audit, /unit: 'TKQ', kelas: 'B'/);
+  assert.match(audit, /READ_ONLY_MANUAL_IDENTITY_PREVIEW/);
+  assert.match(audit, /jumlahTransaksiKeuanganBernamaSamaTidakDitautkan/);
+  assert.match(audit, /DATA_DI_LUAR_KONTEKS_DISETUJUI/);
+  assert.doesNotMatch(audit, /appendRow|setValue|setValues|deleteRow|insertSheet|deleteSheet/);
+});
+
+test('penerapan manual Septian memerlukan token dan hanya mengisi student_id pada Data', () => {
+  const apply = section(backend, 'function terapkanPemetaanManualSeptianV56(konfirmasi)', 'function checkAndInitSheets');
+  assert.match(apply, /SETUJUI_PEMETAAN_SEPTIAN_SUGIHARTO_V56/);
+  assert.match(apply, /auditPemetaanManualSeptianV56\(\)/);
+  assert.match(apply, /setValues\(output\)/);
+  assert.match(apply, /transaksiKeuanganTidakDiubah: true/);
+  assert.match(apply, /barisMasterDataTidakDihapus: true/);
+  assert.doesNotMatch(apply, /getSheetByName\('KeuanganSantri'\)|deleteRow|deleteSheet|clearContent/);
+});
+
+test('student ID Septian berlaku hanya untuk TPQ A dan TKQ B', () => {
+  const normalize = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityReadRowsV56');
+  const resolver = section(backend, 'function identityResolveStudentIdV56', 'function identityAttachIdsV56');
+  const api = new Function('securityNormalizeNameV55', normalize + resolver + '; return identityResolveStudentIdV56;')(normalizeName);
+  const maps = {
+    studentByKey: { 'septian sugiharto': 'STU_SEPTIAN' },
+    studentByName: { 'septian sugiharto': 'STU_SEPTIAN' },
+    studentContexts: { STU_SEPTIAN: ['tpq|a', 'tkq|b'] }
+  };
+  assert.equal(api('Septian Sugiharto', 'TPQ', 'A', maps), 'STU_SEPTIAN');
+  assert.equal(api('Septian Sugiharto', 'TKQ', 'B', maps), 'STU_SEPTIAN');
+  assert.equal(api('Septian Sugiharto', 'TKQ', 'A', maps), '');
+  assert.equal(api('Septian Sugiharto', '', '', maps), '');
+});
