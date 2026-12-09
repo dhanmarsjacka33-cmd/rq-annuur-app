@@ -875,15 +875,23 @@ function getAllAppState(payload) {
       if (!fetchAll && !forceAll && !isMaster && rawD && rowD < limitDate) continue;
       if (isFiltered && fI !== -1 && allowedVals.length > 0) {
         const isStudentNameFilter = filterCol === 'child_name';
-        const cv = isStudentNameFilter
-          ? normalizeStudentName(data[i][fI])
-          : (data[i][fI] || '').toString().trim().toLowerCase();
+        const allowedStudentIds = isStudentNameFilter
+          ? String(payload.student_ids || '').split(',').map(function(id) { return id.trim(); }).filter(Boolean)
+          : [];
+        const studentIdIndex = isStudentNameFilter ? h.indexOf('student_id') : -1;
         let match = false;
-        for (let k = 0; k < allowedVals.length; k++) {
-          const allowed = isStudentNameFilter
-            ? normalizeStudentName(allowedVals[k])
-            : String(allowedVals[k] || '').trim().toLowerCase();
-          if (allowed === cv) { match = true; break; }
+        if (isStudentNameFilter && allowedStudentIds.length && studentIdIndex !== -1 && data[i][studentIdIndex]) {
+          match = allowedStudentIds.indexOf(String(data[i][studentIdIndex]).trim()) !== -1;
+        } else {
+          const cv = isStudentNameFilter
+            ? normalizeStudentName(data[i][fI])
+            : (data[i][fI] || '').toString().trim().toLowerCase();
+          for (let k = 0; k < allowedVals.length; k++) {
+            const allowed = isStudentNameFilter
+              ? normalizeStudentName(allowedVals[k])
+              : String(allowedVals[k] || '').trim().toLowerCase();
+            if (allowed === cv) { match = true; break; }
+          }
         }
         if (!match) continue;
       }
