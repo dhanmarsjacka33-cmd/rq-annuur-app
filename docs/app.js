@@ -1863,7 +1863,14 @@ document.getElementById('btn-absen-masuk-guru').addEventListener('click', functi
   }
   const guruName = normalizeName(activeUser.nama_terkait || activeUser.username);
   const today = getLocalDateString();
-  const already = recordsAbsensiGuru.some(function(a) { return a.guru === guruName && a.date.startsWith(today) && a.sesi === sesi; });
+  const activeGuruId = String(activeUser.guru_id || '').trim();
+  const already = recordsAbsensiGuru.some(function(a) {
+    const rowGuruId = String(a.guru_id || '').trim();
+    const sameGuru = activeGuruId && rowGuruId
+      ? activeGuruId === rowGuruId
+      : attendanceTeacherKey(a.guru) === attendanceTeacherKey(guruName);
+    return sameGuru && attendanceDateKey(a.date) === today && a.sesi === sesi;
+  });
   if (already) {
     lbl.innerHTML = '<span class="text-red-300 font-extrabold">Sudah absen ' + sesi + ' hari ini.</span>';
     return;
@@ -2125,8 +2132,12 @@ function renderKalenderGuru() {
   const selectedGuruKey = attendanceTeacherKey(guru);
   const selectedGuruId = String(kalenderState.guruId || '').trim();
   const data = recordsAbsensiGuru.filter(function(a) {
-    if (selectedGuruId && a.guru_id) return String(a.guru_id).trim() === selectedGuruId;
-    if (selectedGuruKey && attendanceTeacherKey(a.guru) !== selectedGuruKey) return false;
+    const rowGuruId = String(a.guru_id || '').trim();
+    if (selectedGuruId && rowGuruId) {
+      if (rowGuruId !== selectedGuruId) return false;
+    } else if (selectedGuruKey && attendanceTeacherKey(a.guru) !== selectedGuruKey) {
+      return false;
+    }
     return attendanceDateKey(a.date).slice(0, 7) === month;
   });
   const statusMap = {};
@@ -2408,10 +2419,21 @@ window.saveEditAbsen = async function() {
       closeKalenderDetail();
 
       // Auto-arahkan filter ke guru & bulan yang baru saja di-edit
-      kalenderState.guru = guru;
+      kalenderState.guru = attendanceTeacherLabel(guru);
+      kalenderState.guruId = String(record.guru_id || '').trim();
       kalenderState.month = dateVal.slice(0, 7);
       const sel = document.getElementById('kalender-guru-select');
-      if (sel) sel.value = guru;
+      if (sel) {
+        const option = Array.from(sel.options).find(function(item) {
+          return (kalenderState.guruId && item.dataset.guruId === kalenderState.guruId) ||
+            (item.dataset.guruName && attendanceTeacherKey(item.dataset.guruName) === attendanceTeacherKey(guru));
+        });
+        if (option) {
+          sel.value = option.value;
+          kalenderState.guru = option.dataset.guruName || kalenderState.guru;
+          kalenderState.guruId = option.dataset.guruId || kalenderState.guruId;
+        }
+      }
 
       await window.appSdk.init(handler, false);
       renderKalenderGuru();
@@ -2481,19 +2503,23 @@ window.kalenderNextMonth = function() {
 };
 
 async function hitungRekapGaji() {
-  const t = document.getElementById('salary-teacher-select').value;
+  const select = document.getElementById('salary-teacher-select');
+  const option = select && select.options[select.selectedIndex];
+  const t = option && option.dataset.guruName ? option.dataset.guruName : (option ? option.textContent : '');
+  const guruId = option && option.dataset.guruId ? option.dataset.guruId : '';
+  const displayName = option ? option.textContent : t;
   const sDate = document.getElementById('salary-start').value;
   const eDate = document.getElementById('salary-end').value;
   if (!t || !sDate || !eDate) return alert('Pilih guru & rentang tanggal!');
   window.showLoading('Menghitung...', 40);
   try {
-    const res = await window.gas.getRekapGaji({ guru: t, startDate: sDate, endDate: eDate });
+    const res = await window.gas.getRekapGaji({ guru: t, guru_id: guruId, startDate: sDate, endDate: eDate });
     window.updateLoading(90, 'Menyusun slip...');
     if (!res.sukses) { window.hideLoading(); return alert('Gagal mengambil rekap.'); }
     const fRp = function(val) { return 'Rp ' + val.toLocaleString('id-ID'); };
     document.getElementById('salary-output-box').classList.remove('is-hidden');
     document.getElementById('slip-periode').textContent = formatDate(sDate) + ' s.d ' + formatDate(eDate);
-    document.getElementById('slip-nama-guru').textContent = t;
+    document.getElementById('slip-nama-guru').textContent = displayName;
     document.getElementById('sv-hadir').textContent = res.totalSesi + ' Sesi';
     document.getElementById('info-sistem-hadir').textContent = res.totalSesi + ' Sesi';
     const posContainer = document.getElementById('dynamic-insentif-container');
