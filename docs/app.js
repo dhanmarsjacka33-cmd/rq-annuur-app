@@ -4067,13 +4067,25 @@ function renderStudentProfileDetail() {
   activeStudentProfileKey = profile.key;
 
   const academic = window.StudentProfileTools.selectRows(profile, records, false);
+  const legacyAcademic = window.StudentProfileTools.selectUnlinkedRows(profile, records)
+    .filter(function(row) {
+      return academic.indexOf(row) === -1 &&
+        !!(row.type || row.attendance_type || row.attendance_status);
+    })
+    .sort(function(a, b) { return new Date(b.date || 0) - new Date(a.date || 0); });
   const finance = window.StudentProfileTools.selectRows(profile, recordsKeu, false);
   const legacyFinance = window.StudentProfileTools.selectUnlinkedRows(profile, recordsKeu)
     .filter(function(row) { return finance.indexOf(row) === -1; })
     .sort(function(a, b) { return new Date(b.date || 0) - new Date(a.date || 0); });
   const photos = window.StudentProfileTools.selectRows(profile, recordsFoto, true)
     .sort(function(a, b) { return new Date(b.uploaded_at || 0) - new Date(a.uploaded_at || 0); });
+  const legacyPhotos = window.StudentProfileTools.selectUnlinkedRows(profile, recordsFoto)
+    .filter(function(row) { return photos.indexOf(row) === -1; })
+    .sort(function(a, b) { return new Date(b.uploaded_at || 0) - new Date(a.uploaded_at || 0); });
   const achievements = window.StudentProfileTools.selectRows(profile, recordsPencapaian, true)
+    .sort(function(a, b) { return new Date(b.tanggal || 0) - new Date(a.tanggal || 0); });
+  const legacyAchievements = window.StudentProfileTools.selectUnlinkedRows(profile, recordsPencapaian)
+    .filter(function(row) { return achievements.indexOf(row) === -1; })
     .sort(function(a, b) { return new Date(b.tanggal || 0) - new Date(a.tanggal || 0); });
 
   const setoranTypes = [
@@ -4116,7 +4128,7 @@ function renderStudentProfileDetail() {
 
   const warning = profile.legacyLinkAmbiguous || profile.identityNeedsReview
     ? '<div class="rounded-xl border p-3 text-xs" style="background:#fff7e6;border-color:#f3c969;color:#7a4a00">' +
-      '<b>Perlu verifikasi identitas.</b><p class="mt-1">Nama ini memiliki lebih dari satu kemungkinan kecocokan atau master yang belum lengkap. Riwayat lama, foto, dan tagihan yang tidak dapat dipastikan tidak digabung otomatis.</p></div>'
+      '<b>Perlu verifikasi identitas.</b><p class="mt-1">Nama ini memiliki lebih dari satu kemungkinan kecocokan atau baris master berulang. Riwayat lama tetap ditampilkan pada bagian terpisah sebagai kandidat, tetapi belum dihitung ke total sampai identitasnya dipastikan.</p></div>'
     : '';
 
   const imageUrl = photos.length && /^https:\/\/drive\.google\.com\//.test(String(photos[0].url || ''))
@@ -4146,6 +4158,31 @@ function renderStudentProfileDetail() {
       }).join('')
     : '<p class="text-xs py-3" style="color:var(--text-muted)">Belum ada riwayat akademik yang dapat dipastikan.</p>';
 
+  const legacyAcademicHtml = legacyAcademic.length
+    ? '<div class="mt-3 rounded-xl border p-3" style="background:#fffaf0;border-color:#f3d49b">' +
+      '<p class="text-xs font-extrabold">🕰️ Riwayat akademik lama belum tertaut (' + legacyAcademic.length + ')</p>' +
+      '<p class="text-[10px] my-2" style="color:#80551a">Catatan tanpa ID ditampilkan sebagai kandidat berdasarkan nama dan konteks yang tersedia. Catatan ini belum dimasukkan ke total setoran, poin, atau kehadiran.</p>' +
+      legacyAcademic.map(function(row) {
+        const type = row.type || (row.attendance_type || row.attendance_status ? 'Absensi lama' : 'Riwayat lama');
+        let detail = '';
+        if (row.type === 'Poin') {
+          detail = String(row.points || 0) + ' poin · ' + String(row.points_note || '');
+        } else if (row.type === 'Absensi' || type === 'Absensi lama') {
+          detail = String(row.attendance_status || '-') + ' · ' + String(row.attendance_type || 'murid');
+        } else {
+          detail = [row.subject, row.jilid_number ? 'Jilid ' + row.jilid_number : '',
+            row.page_from ? 'Hal. ' + row.page_from : '', row.points_note].filter(Boolean).join(' · ');
+        }
+        const context = [row.unit, row.kelas].filter(Boolean).join(' · ') || 'Konteks tidak tercatat';
+        return '<div class="flex items-start justify-between gap-3 border-t py-2" style="border-color:#f3d49b">' +
+          '<div class="min-w-0"><p class="text-xs font-bold">' + escapeHtml(type) + '</p>' +
+          '<p class="text-[10px]" style="color:#80551a">' + escapeHtml(detail || '-') + '</p>' +
+          '<p class="text-[10px]" style="color:#80551a">' + escapeHtml(context) + ' · Belum tertaut</p></div>' +
+          '<span class="text-[10px] whitespace-nowrap" style="color:#80551a">' +
+          escapeHtml(row.date ? formatDate(row.date) : '-') + '</span></div>';
+      }).join('') + '</div>'
+    : '';
+
   const financeHtml = recentFinance.length
     ? recentFinance.map(function(row) {
         return '<div class="flex items-start justify-between gap-3 border-b py-2" style="border-color:var(--border)">' +
@@ -4171,6 +4208,43 @@ function renderStudentProfileDetail() {
           (Number(row.nominal) || 0).toLocaleString('id-ID') + '</p><p class="text-[10px]" style="color:#80551a">' +
           escapeHtml(row.date ? formatDate(row.date) : '-') + '</p></div></div>';
       }).join('') + '</div>'
+    : '';
+
+  const legacyPhotoHtml = legacyPhotos.length
+    ? '<div class="mt-3"><p class="text-[10px] font-extrabold mb-2" style="color:#80551a">Foto lama belum tertaut (' +
+      legacyPhotos.length + ')</p><div class="grid grid-cols-3 gap-2">' +
+      legacyPhotos.slice(0, 9).map(function(item) {
+        const url = /^https:\/\/drive\.google\.com\//.test(String(item.url || ''))
+          ? String(item.url)
+          : '';
+        return '<div class="rounded-lg border p-1" style="border-color:#f3d49b">' +
+          (url ? '<img src="' + escapeHtml(url) + '" alt="Foto lama" class="w-full aspect-square object-cover rounded-md">' : '') +
+          '<p class="text-[9px] mt-1" style="color:#80551a">' +
+          escapeHtml(item.keterangan || item.caption || 'Foto tanpa keterangan') + '</p></div>';
+      }).join('') + '</div></div>'
+    : '';
+
+  const legacyAchievementHtml = legacyAchievements.length
+    ? '<div class="mt-3"><p class="text-[10px] font-extrabold mb-2" style="color:#80551a">Pencapaian lama belum tertaut (' +
+      legacyAchievements.length + ')</p>' +
+      legacyAchievements.map(function(item) {
+        const url = /^https:\/\/drive\.google\.com\//.test(String(item.url || ''))
+          ? String(item.url)
+          : '';
+        return '<div class="flex items-start gap-2 border-t py-2" style="border-color:#f3d49b">' +
+          (url ? '<img src="' + escapeHtml(url) + '" alt="Pencapaian lama" class="w-14 h-14 rounded-lg object-cover">' : '') +
+          '<div><p class="text-[10px] font-bold">' +
+          escapeHtml(item.keterangan || item.detail || item.jenis || 'Pencapaian lama') + '</p>' +
+          '<p class="text-[9px]" style="color:#80551a">' +
+          escapeHtml(item.tanggal ? formatDate(item.tanggal) : 'Tanggal tidak tercatat') + ' · Belum tertaut</p></div></div>';
+      }).join('') + '</div>'
+    : '';
+
+  const legacyMediaHtml = legacyPhotoHtml || legacyAchievementHtml
+    ? '<div class="mt-3 rounded-xl border p-3" style="background:#fffaf0;border-color:#f3d49b">' +
+      '<p class="text-xs font-extrabold">🕰️ Media lama belum tertaut</p>' +
+      '<p class="text-[10px] mt-1" style="color:#80551a">Foto dan pencapaian tanpa ID tetap ditampilkan sebagai kandidat. Periksa nama dan konteks sebelum menganggapnya bagian dari profil ini.</p>' +
+      legacyPhotoHtml + legacyAchievementHtml + '</div>'
     : '';
 
   const achievementHtml = achievements.slice(0, 3).map(function(item) {
@@ -4209,12 +4283,13 @@ function renderStudentProfileDetail() {
       '<div class="rounded-xl border p-3" style="background:var(--card);border-color:var(--border)"><p class="text-[10px]" style="color:var(--text-muted)">💰 Tabungan</p><p class="text-sm font-extrabold">Rp ' +
       savings.toLocaleString('id-ID') + '</p></div></div>' +
     '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">📚 Riwayat Akademik & Kehadiran</h3>' +
-      academicHtml + '</div>' +
+      academicHtml + legacyAcademicHtml + '</div>' +
     '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">💳 Riwayat Keuangan</h3>' +
       debtLine + financeHtml + legacyFinanceHtml + '</div>' +
-    (achievementHtml
-      ? '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">🏅 Pencapaian</h3><div class="grid grid-cols-2 gap-2">' +
-        achievementHtml + '</div></div>'
+    (achievementHtml || legacyMediaHtml
+      ? '<div class="rounded-2xl border p-3" style="background:var(--card);border-color:var(--border)"><h3 class="font-extrabold text-sm mb-2">🏅 Pencapaian & Media</h3>' +
+        (achievementHtml ? '<div class="grid grid-cols-2 gap-2">' + achievementHtml + '</div>' : '') +
+        legacyMediaHtml + '</div>'
       : '');
 }
 
