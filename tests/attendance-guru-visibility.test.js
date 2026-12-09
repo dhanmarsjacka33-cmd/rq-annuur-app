@@ -45,7 +45,7 @@ test('kalender hanya menawarkan guru yang masih aktif pada master santri', () =>
   const activeList = section(frontend, 'function getUniqueActiveGurus()', 'function formatMonthYear');
   assert.match(activeList, /String\(r\.type \|\| ''\)\.trim\(\) !== ''/);
   assert.match(activeList, /if \(!r\.child_name \|\| !r\.unit \|\| !r\.kelas \|\| !r\.guru\) return/);
-  assert.match(activeList, /formatStandardName\(String\(r\.guru\)\.trim\(\)\)/);
+  assert.match(activeList, /attendanceTeacherLabel\(r\.guru\)/);
   assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
 });
 
@@ -66,7 +66,8 @@ test('Sifa Fauziah dengan variasi gelar diperlakukan sebagai satu orang pada fro
   const key = section(frontend, 'function attendanceTeacherKey(value)', 'function getUniqueAbsensiGurus()');
   assert.match(key, /sifaBase === 'sifa fauziah'/);
   assert.match(key, /return normalized/);
-  assert.match(frontend, /key === 'sifa fauziah' \? 'Sifa Fauziah' : rawLabel/);
+  assert.match(frontend, /function attendanceTeacherLabel\(value\)/);
+  assert.match(frontend, /attendanceTeacherKey\(raw\) === 'sifa fauziah'/);
   assert.match(backend, /function normalizeTeacherIdentityV55\(value\)/);
   const calendar = section(backend, 'function getKalenderGuru(payload)', 'function getRekapGaji(payload)');
   const payroll = section(backend, 'function getRekapGaji(payload)', 'function getAllAppState(payload)');
