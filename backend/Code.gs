@@ -3715,6 +3715,7 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
         jumlahBaris: 0,
         jumlahBarisMasterData: 0,
         sumber: Object.create(null),
+        namaTersimpan: Object.create(null),
         terdaftarDalamContextsJson: false
       };
     }
@@ -3768,6 +3769,13 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
     var hasContext = !!unit && !!kelas;
     if (!hasContext) perSheet[source].barisTanpaKonteks++;
     addContext(group, unit, kelas, source, !!isMasterData);
+    if (unit && kelas) {
+      var contextKeyForName = unit.toLowerCase() + '|' + kelas.toLowerCase();
+      var contextForName = group.contexts[contextKeyForName];
+      if (contextForName && !contextForName.namaTersimpan[name]) {
+        contextForName.namaTersimpan[name] = true;
+      }
+    }
 
     if (source === 'Data') {
       if (isMasterData) group.masterDataRows++;
@@ -3832,15 +3840,29 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
 
   var allGroups = Object.keys(groups).map(function(key) {
     var group = groups[key];
-    var contexts = keys(group.contexts).map(function(contextKey) {
+    var contextKeys = keys(group.contexts);
+    var contexts = contextKeys.map(function(contextKey) {
       var context = group.contexts[contextKey];
       return {
         konteks: context.unit + '|' + context.kelas,
+        unit: context.unit,
+        kelas: context.kelas,
+        namaTersimpan: keys(context.namaTersimpan),
         jumlahBaris: context.jumlahBaris,
         jumlahBarisMasterData: context.jumlahBarisMasterData,
-        sumber: context.sumber
+        sumber: context.sumber,
+        terdaftarDalamContextsJson: context.terdaftarDalamContextsJson
       };
     });
+    var commonExactNames = [];
+    if (contexts.length > 1 && contexts.every(function(context) { return context.namaTersimpan.length > 0; })) {
+      commonExactNames = contexts[0].namaTersimpan.filter(function(candidate) {
+        return contexts.every(function(context) { return context.namaTersimpan.indexOf(candidate) !== -1; });
+      });
+    }
+    var unitSet = Object.create(null);
+    contexts.forEach(function(context) { unitSet[context.unit.toLowerCase()] = true; });
+    var distinctUnitCount = Object.keys(unitSet).length;
     var ids = keys(group.allStudentIds);
     var idsBySource = {};
     Object.keys(group.idsBySource).forEach(function(source) {
@@ -3855,10 +3877,34 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
     else if (group.masterDataRows > 1) status = 'BELUM_ADA_ID_MASTER_BERULANG_PERLU_VERIFIKASI';
     else status = 'BELUM_ADA_ID_KANDIDAT_MASTER_TUNGGAL';
 
+    var rekomendasiPengelompokan = 'SATU_KONTEKS_ATAU_BELUM_CUKUP_BUKTI';
+    if (ids.length > 1) rekomendasiPengelompokan = 'JANGAN_GABUNG_KONFLIK_STUDENT_ID';
+    else if (contexts.length > 1 && distinctUnitCount > 1 && commonExactNames.length > 0) {
+      rekomendasiPengelompokan = 'KEMUNGKINAN_BESAR_SATU_ANAK_NAMA_PERSIS_LINTAS_LEMBAGA';
+    } else if (contexts.length > 1 && distinctUnitCount > 1) {
+      rekomendasiPengelompokan = 'NAMA_COCOK_SETELAH_NORMALISASI_VARIASI_PERLU_DILIHAT';
+    } else if (contexts.length > 1) {
+      rekomendasiPengelompokan = 'MULTI_KELAS_PERLU_DITINJAU';
+    }
+
+    var konfirmasiPengguna = [];
+    var confirmedByUser = {
+      'abyan reyno safaraz': ['paudqu|b', 'tkq|b'],
+      'adhinata prasetya azhari': ['paudqu|b', 'tkq|b']
+    };
+    var confirmedContexts = confirmedByUser[group.key] || [];
+    if (confirmedContexts.length && confirmedContexts.every(function(ctx) {
+      return contextKeys.indexOf(ctx) !== -1;
+    })) konfirmasiPengguna = confirmedContexts.slice();
+
     return {
       nama: group.nama,
       variasiNama: group.variasiNama,
       statusAudit: status,
+      rekomendasiPengelompokan: rekomendasiPengelompokan,
+      namaPersisSamaPadaSemuaKonteks: commonExactNames,
+      jumlahLembagaBerbeda: distinctUnitCount,
+      konfirmasiKonteksOlehPengguna: konfirmasiPengguna,
       jumlahStudentIdUnik: ids.length,
       studentIds: ids,
       studentIdsPerSheet: idsBySource,
@@ -3911,6 +3957,10 @@ function auditInventarisIdentitasSantriV57(offset, limit, ringkas) {
       nama: item.nama,
       variasiNama: item.variasiNama,
       statusAudit: item.statusAudit,
+      rekomendasiPengelompokan: item.rekomendasiPengelompokan,
+      namaPersisSamaPadaSemuaKonteks: item.namaPersisSamaPadaSemuaKonteks,
+      jumlahLembagaBerbeda: item.jumlahLembagaBerbeda,
+      konfirmasiKonteksOlehPengguna: item.konfirmasiKonteksOlehPengguna,
       studentIds: item.studentIds,
       jumlahKonteks: item.jumlahKonteks,
       konteks: item.konteks,
