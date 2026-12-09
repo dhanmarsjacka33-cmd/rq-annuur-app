@@ -26,6 +26,6 @@ jobs:
           node-version: 20
       - run: node --check --input-type=commonjs < backend/Code.gs
       - run: node --check --input-type=commonjs < backend/SecurityLayerV55.gs
-      - run: node --test tests/backend-security-v55.test.js tests/attendance-guru-visibility.test.js
+      - run: node --test tests/backend-security-v55.test.js tests/attendance-guru-visibility.test.js tests/identity-migration-v56.test.js
 
 # Re-run static verification after teacher access-boundary hardening.
