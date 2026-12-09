@@ -65,6 +65,71 @@ test('baris master santri lama tetap dikirim agar nama tidak hilang dari daftar 
   assert.ok(!names.includes('Riwayat Lama'));
 });
 
+
+test('master santri dalam kelas tugas tetap terlihat walau kolom guru pada baris murid berisi nama lain', () => {
+  const context = createIntegratedContext();
+  const headers = ['type','child_name','unit','kelas','guru','guru_id','student_id','attendance_type','attendance_status','record_id'];
+  const rows = [
+    headers,
+    ['', '', 'TPQ', 'C', 'Ustadz Dhanmars', 'GURU-1', '', '', '', 'MASTER-GURU-C'],
+    ['', 'Arthiara Nadeera Aura Rizky', 'TPQ', 'C', 'Ustadz Lain', 'GURU-2', 'STU-ARTHIARA', '', '', 'MASTER-ARTHIARA'],
+    ['', 'Murid Kelas Lain', 'TPQ', 'B', 'Ustadz Lain', 'GURU-2', '', '', '', 'MASTER-KELAS-B'],
+    ['Absensi', 'Arthiara Nadeera Aura Rizky', 'TPQ', 'C', '', '', 'STU-ARTHIARA', 'murid', 'Hadir', 'ABS-ARTHIARA']
+  ];
+  const dataSheet = {
+    getLastRow() { return rows.length; },
+    getDataRange() { return { getValues() { return rows; } }; }
+  };
+  context.SpreadsheetApp = {
+    openByUrl() {
+      return { getSheetByName(name) { return name === 'Data' ? dataSheet : null; } };
+    }
+  };
+  const state = {
+    data: [
+      { type: '', child_name: '', unit: 'TPQ', kelas: 'C', guru: 'Ustadz Dhanmars', guru_id: 'GURU-1' },
+      { type: '', child_name: 'Arthiara Nadeera Aura Rizky', unit: 'TPQ', kelas: 'C', guru: 'Ustadz Lain', guru_id: 'GURU-2', student_id: 'STU-ARTHIARA' },
+      { type: '', child_name: 'Murid Kelas Lain', unit: 'TPQ', kelas: 'B', guru: 'Ustadz Lain', guru_id: 'GURU-2' },
+      { type: 'Absensi', child_name: 'Arthiara Nadeera Aura Rizky', unit: 'TPQ', kelas: 'C', attendance_type: 'murid', attendance_status: 'Hadir' }
+    ]
+  };
+  const filtered = context.securityFilterTeacherDataV55(state, {
+    role: 'guru', nama_terkait: 'Ustadz Dhanmars', guru_id: 'GURU-1'
+  });
+  assert.ok(filtered.data.some(row => row.child_name === 'Arthiara Nadeera Aura Rizky' && row.type === ''));
+  assert.ok(filtered.data.some(row => row.type === 'Absensi' && row.child_name === 'Arthiara Nadeera Aura Rizky'));
+  assert.ok(!filtered.data.some(row => row.child_name === 'Murid Kelas Lain'));
+});
+
+test('baris master santri yang sama pada konteks sama ditolak, tetapi konteks berbeda tetap boleh', () => {
+  const context = createIntegratedContext();
+  const headers = ['child_name','unit','kelas','type','attendance_type','attendance_status'];
+  const rows = [
+    headers,
+    ['Arthiara Nadeera Aura Rizky', 'TPQ', 'C', '', '', ''],
+    ['Arthiara Nadeera Aura Rizky', 'TPQ', 'C', 'Absensi', 'murid', 'Hadir']
+  ];
+  const sheet = { getDataRange() { return { getValues() { return rows; } }; } };
+  assert.equal(context.isDuplicateStudentMasterRecordV62(sheet, {
+    child_name: '  ARTHIARA   NADEERA AURA RIZKY ', unit: 'tpq', kelas: 'c',
+    type: '', attendance_type: '', attendance_status: ''
+  }), true);
+  assert.equal(context.isDuplicateStudentMasterRecordV62(sheet, {
+    child_name: 'Arthiara Nadeera Aura Rizky', unit: 'TPQ', kelas: 'B',
+    type: '', attendance_type: '', attendance_status: ''
+  }), false);
+  assert.equal(context.isDuplicateStudentMasterRecordV62(sheet, {
+    child_name: 'Arthiara Nadeera Aura Rizky', unit: 'TPQ', kelas: 'C',
+    type: 'Absensi', attendance_type: 'murid', attendance_status: 'Hadir'
+  }), false);
+});
+
+test('layar absensi menyediakan muat ulang daftar tanpa sinkronisasi keuangan tambahan', () => {
+  assert.equal(htmlSource.includes('id="absen-refresh-list"'), true);
+  assert.match(appSource, /window\.appSdk\.init\(handler, false, \{ skipFinanceSync: true \}\)/);
+  assert.match(appSource, /findExistingStudentMasterInContextV62\(n, u, k\)/);
+});
+
 test('hak administrasi melekat pada Bendahara, bukan role terpisah', () => {
   const context = createIntegratedContext();
   assert.equal(context.securityAllowedSheetsV55('saveSheetData', 'BukuKas', 'bendahara'), true);

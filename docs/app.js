@@ -557,8 +557,9 @@ function processRoleUI(role) {
 }
 
 window.appSdk = {
-  init: async function(handler, fetchAll) {
+  init: async function(handler, fetchAll, options) {
     fetchAll = fetchAll || false;
+    options = options || {};
     const role = activeUser.role ? activeUser.role.toLowerCase() : '';
     const names = role === 'wali' ? (activeUser.nama_terkait || '').split(',').map(function(n) { return normalizeName(n); }) : [];
     const guru = role === 'guru' ? normalizeName(activeUser.nama_terkait || activeUser.username) : '';
@@ -567,7 +568,7 @@ window.appSdk = {
       const res = await window.gas.getAllAppState({ fetchAll: fetchAll, role: role, names: names, guru: guru });
       window.updateLoading(80, 'Memproses...');
       handler.onDataChanged(res);
-      if (role === 'bendahara') {
+      if (role === 'bendahara' && !options.skipFinanceSync) {
         window.updateLoading(90, 'Menyinkronkan iuran hari ini ke Buku Kas...');
         await sinkronkanIuranHariIniKeBukuKas();
       }
@@ -588,6 +589,7 @@ window.appSdk = {
       const res = await window.gas.saveSheetData(sheetName, record);
       if (res && res.error === 'VALIDASI') return { isOk: false, validasi: res.messages };
       if (res && res.error === 'DUPLIKAT_ABSENSI') return { isOk: false, dupAbsen: true, validasi: { messages: ['DUPLIKAT: ' + res.message] } };
+      if (res && res.error === 'DUPLIKAT_MASTER_SANTRI') return { isOk: false, dupMaster: true, message: res.message || 'Santri sudah terdaftar di unit/kelas ini.' };
       window.gas.logAktivitas({ user: activeUser.username || '', aksi: 'CREATE', sheet: sheetName, detail: JSON.stringify(record).substring(0, 200) }).catch(function() {});
       return { isOk: !!res };
     } catch (e) {
@@ -1611,25 +1613,74 @@ document.getElementById('points-form').addEventListener('submit', async function
   window.appSdk.init(handler, false);
 });
 
+function normalizeStudentRosterNameKeyV62(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function findExistingStudentMasterInContextV62(name, unit, kelas) {
+  const targetName = normalizeStudentRosterNameKeyV62(name);
+  const targetUnit = String(unit || '').trim().toLowerCase();
+  const targetClass = String(kelas || '').trim().toLowerCase();
+  if (!targetName || !targetUnit || !targetClass) return null;
+  return records.find(function(r) {
+    if (!r) return false;
+    const isMaster = String(r.type || '').trim() === '' &&
+      String(r.attendance_type || '').trim() === '' &&
+      String(r.attendance_status || '').trim() === '';
+    return isMaster &&
+      normalizeStudentRosterNameKeyV62(r.child_name) === targetName &&
+      String(r.unit || '').trim().toLowerCase() === targetUnit &&
+      String(r.kelas || '').trim().toLowerCase() === targetClass;
+  }) || null;
+}
 function updateAbsenLists() {
   const u = document.getElementById('absen-unit').value;
   const k = document.getElementById('absen-kelas').value;
-  const m = Array.from(new Set(records.filter(function(r) {
-    if (!r) return false;
-    const isMaster = (!r.type || String(r.type).trim() === '') &&
-      (!r.attendance_type || String(r.attendance_type).trim() === '') &&
-      (!r.attendance_status || String(r.attendance_status).trim() === '');
-    return isMaster &&
-      String(r.unit || '').trim() === String(u || '').trim() &&
-      String(r.kelas || '').trim() === String(k || '').trim() &&
-      r.child_name;
-  }).map(function(r) { return r.child_name; }))).sort();
+  const mByKey = new Map();
+  records.forEach(function(r) {
+    if (!r) return;
+    const isMaster = String(r.type || '').trim() === '' &&
+      String(r.attendance_type || '').trim() === '' &&
+      String(r.attendance_status || '').trim() === '';
+    if (!isMaster ||
+        String(r.unit || '').trim() !== String(u || '').trim() ||
+        String(r.kelas || '').trim() !== String(k || '').trim() ||
+        !String(r.child_name || '').trim()) return;
+    const name = String(r.child_name).trim();
+    const key = normalizeStudentRosterNameKeyV62(name);
+    if (key && !mByKey.has(key)) mByKey.set(key, name);
+  });
+  const m = Array.from(mByKey.values()).sort(function(a, b) { return a.localeCompare(b, 'id'); });
   const opts = '<option value="Hadir">Hadir</option><option value="Izin">Izin</option><option value="Sakit">Sakit</option><option value="Alpha">Alpha</option>';
   document.getElementById('absen-murid-list').innerHTML = m.length ? m.map(function(n) {
     const av = getChildAvatar(n);
     const style = av.url ? "background:url('" + av.url + "') center/cover" : 'background:' + av.color;
     return '<div class="att-row"><div class="flex items-center gap-2 min-w-0 flex-1"><div class="avatar" style="' + style + ';width:28px;height:28px;font-size:12px">' + (av.url ? '' : av.initial) + '</div><span class="text-sm font-bold truncate">' + n + '</span></div><select data-name="' + n + '" data-type="murid" class="att-select">' + opts + '</select></div>';
   }).join('') : '<p class="text-xs">Kosong / Pilih Lembaga</p>';
+}
+
+
+const absenRefreshButton = document.getElementById('absen-refresh-list');
+if (absenRefreshButton) {
+  absenRefreshButton.addEventListener('click', async function() {
+    const button = this;
+    button.disabled = true;
+    button.textContent = 'Memuat...';
+    try {
+      const result = await window.appSdk.init(handler, false, { skipFinanceSync: true });
+      if (result && result.isOk) {
+        updateAbsenLists();
+        window.showToast('Daftar santri terbaru berhasil dimuat.', 'success');
+      } else {
+        window.showToast('Daftar belum berhasil dimuat. Periksa koneksi lalu coba lagi.', 'error');
+      }
+    } catch (err) {
+      console.error('Gagal memuat ulang daftar santri:', err);
+      window.showToast('Daftar belum berhasil dimuat. Periksa koneksi lalu coba lagi.', 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = '↻ Muat ulang daftar';
+    }
+  });
 }
 
 document.getElementById('absen-save').addEventListener('click', async function() {
@@ -3899,18 +3950,32 @@ document.getElementById('add-murid-form').addEventListener('submit', async funct
   const k = document.getElementById('manage-kelas').value;
   const n = normalizeName(document.getElementById('add-murid-input').value);
   if (!u || !k || !n) return;
-  setSaving(e.target.querySelector('button'), true);
-  await window.appSdk.create('Data', {
+  const existingMaster = findExistingStudentMasterInContextV62(n, u, k);
+  if (existingMaster) {
+    window.showToast(n + ' sudah terdaftar di ' + u + ' kelas ' + k +
+      '. Tidak perlu menambahkan siswa baru. Gunakan Muat Ulang Daftar di menu Absen.', 'info', 5500);
+    return;
+  }
+  const button = e.target.querySelector('button');
+  setSaving(button, true);
+  const result = await window.appSdk.create('Data', {
     child_name: n, unit: u, kelas: k, guru: '', type: '',
     jilid_number: '', page_from: '', surah_number: '', ayat_count: '', fluency_stars: 0,
     date: getWIBISOString(), status: '', juz: '', tilawah_surah: '', tilawah_ayat: '',
     attendance_type: '', attendance_status: '', subject: '',
     points: 0, points_note: '', points_rule_name: '', points_rule_active: true
   });
-  setSaving(e.target.querySelector('button'), false);
+  setSaving(button, false);
+  if (!result || !result.isOk) {
+    window.showToast(result && result.dupMaster
+      ? (result.message || 'Santri sudah terdaftar di kelas ini.')
+      : 'Santri belum berhasil ditambahkan. Periksa koneksi dan coba lagi.',
+      result && result.dupMaster ? 'info' : 'error', 5000);
+    return;
+  }
   document.getElementById('add-murid-input').value = '';
   window.celebrate('Murid ditambahkan! 👦');
-  window.appSdk.init(handler, false);
+  await window.appSdk.init(handler, false);
 });
 
 function renderFinancialIntegrityReport() {
