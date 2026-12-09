@@ -873,7 +873,8 @@ function getAllAppState(payload) {
         rowType.toString().includes('Aturan Poin') || !!isStudentMaster;
       const rowD = (rawD instanceof Date) ? rawD : new Date(rawD);
       if (!fetchAll && !forceAll && !isMaster && rawD && rowD < limitDate) continue;
-      if (isFiltered && fI !== -1 && allowedVals.length > 0) {
+      const hasLinkedStudentIds = filterCol === 'child_name' && String(payload.student_ids || '').trim();
+      if (isFiltered && fI !== -1 && (allowedVals.length > 0 || hasLinkedStudentIds)) {
         const isStudentNameFilter = filterCol === 'child_name';
         const allowedStudentIds = isStudentNameFilter
           ? String(payload.student_ids || '').split(',').map(function(id) { return id.trim(); }).filter(Boolean)
