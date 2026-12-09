@@ -1069,6 +1069,21 @@ function auditPemetaanManualAdibaV56() {
   var sameNamePhotos = photoRows.filter(function(row) { return nameKey(row.child_name) === targetKey; });
   var sameNameAchievements = achievementRows.filter(function(row) { return nameKey(row.child_name) === targetKey; });
 
+  var existingMasterContextsOutsideApproval = [];
+  sameNameMasterRows.forEach(function(row) {
+    try {
+      var savedContexts = JSON.parse(String(row.contexts_json || '[]'));
+      if (Array.isArray(savedContexts)) savedContexts.forEach(function(value) {
+        var context = clean(value).toLowerCase();
+        if (context && !allowed[context] && existingMasterContextsOutsideApproval.indexOf(context) === -1) {
+          existingMasterContextsOutsideApproval.push(context);
+        }
+      });
+    } catch (err) {
+      if (clean(row.contexts_json)) existingMasterContextsOutsideApproval.push('(contexts_json tidak valid)');
+    }
+  });
+
   var masterCountByContext = approvedContexts.map(function(context) {
     var key = context.unit.toLowerCase() + '|' + context.kelas.toLowerCase();
     return {
@@ -1106,6 +1121,13 @@ function auditPemetaanManualAdibaV56() {
       kode: 'MASTER_SANTRI_BERULANG',
       pesan: 'Sudah ada lebih dari satu baris MasterSantri dengan nama yang sama.',
       jumlah: sameNameMasterRows.length
+    });
+  }
+  if (existingMasterContextsOutsideApproval.length) {
+    conflicts.push({
+      kode: 'KONTEKS_MASTER_SANTRI_BELUM_DISEPAKATI',
+      pesan: 'MasterSantri sudah memiliki konteks lain yang belum dikonfirmasi untuk identitas ini.',
+      konteks: existingMasterContextsOutsideApproval
     });
   }
   if (existingIds.length > 1) {
