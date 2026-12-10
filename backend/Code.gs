@@ -5573,6 +5573,15 @@ function auditAksesDaftarAbsensiSemuaGuruV63() {
   function nameKey(value) {
     return securityNormalizeTeacherIdentityV56(value);
   }
+  // Kandidat longgar hanya untuk diagnosis; tidak dipakai untuk memberi akses.
+  // Mengabaikan awalan Ustadz/Ustadzah dan gelar akademik umum agar variasi
+  // penulisan dapat terlihat tanpa mengubah aturan otorisasi.
+  function looseNameKey(value) {
+    return securityNormalizeNameV55(value)
+      .replace(/^(?:ustadzah|ustadz)\s+/, '')
+      .replace(/(?:\s+(?:(?:s|m)\s*(?:pd|ag|kim|kom|si|sos|e|m|th|hum|h|psi|t)(?:\s+i)?|amd))+$/g, '')
+      .trim();
+  }
   function canonicalGuruId(value) {
     var key = nameKey(value);
     var id = key ? guruMaps[key] : '';
@@ -5615,6 +5624,8 @@ function auditAksesDaftarAbsensiSemuaGuruV63() {
     var nameCandidateRows = 0;
     var idMismatchRows = [];
     var canonicalCandidateRows = 0;
+    var looseNameCandidateRows = 0;
+    var looseNameCandidateClasses = {};
 
     dataRows.forEach(function(row) {
       if (String(row.type || '').trim()) return;
@@ -5627,6 +5638,8 @@ function auditAksesDaftarAbsensiSemuaGuruV63() {
       var key = classKey(unit, kelas);
       var rowNameKey = nameKey(rowName);
       var sameName = !!accountName && !!rowNameKey && rowNameKey === nameKey(accountName);
+      var looseName = !!accountName && !!looseNameKey(rowName) &&
+        looseNameKey(rowName) === looseNameKey(accountName);
       var idMatch = !!accountId && !!rowId && accountId === rowId;
       var rowCanonicalId = canonicalGuruId(rowName);
       var canonicalMatch = !!accountCanonicalId && !!rowCanonicalId &&
@@ -5654,6 +5667,10 @@ function auditAksesDaftarAbsensiSemuaGuruV63() {
             guruIdBarisData: rowId
           });
         }
+      }
+      if (looseName) {
+        looseNameCandidateClasses[key] = true;
+        looseNameCandidateRows++;
       }
       if (canonicalMatch) {
         canonicalCandidateClasses[key] = true;
@@ -5700,9 +5717,35 @@ function auditAksesDaftarAbsensiSemuaGuruV63() {
       rincianJumlahMasterSantriPerKelas: rosterByClass,
       jumlahBarisPenugasanDenganNamaSama: nameCandidateRows,
       kelasKandidatBerdasarkanNama: sortedKeys(nameCandidateClasses),
+      jumlahBarisKandidatNamaLonggar: looseNameCandidateRows,
+      kelasKandidatNamaLonggar: sortedKeys(looseNameCandidateClasses),
       jumlahBarisKandidatDenganMasterGuruSama: canonicalCandidateRows,
       kelasKandidatBerdasarkanMasterGuru: sortedKeys(canonicalCandidateClasses),
       contohBenturanGuruId: idMismatchRows
+    };
+  });
+
+  var assignmentNameInventory = {};
+  dataRows.forEach(function(row) {
+    if (String(row.type || '').trim()) return;
+    var teacherName = String(row.guru || '').trim();
+    var unit = String(row.unit || '').trim();
+    var kelas = String(row.kelas || '').trim();
+    if (!teacherName || !unit || !kelas) return;
+    if (!assignmentNameInventory[teacherName]) {
+      assignmentNameInventory[teacherName] = { namaPadaData: teacherName, jumlahBaris: 0, konteks: {} };
+    }
+    assignmentNameInventory[teacherName].jumlahBaris++;
+    assignmentNameInventory[teacherName].konteks[classKey(unit, kelas)] = true;
+  });
+  var assignmentNameList = Object.keys(assignmentNameInventory).sort(function(a, b) {
+    return a.localeCompare(b, 'id');
+  }).map(function(name) {
+    var item = assignmentNameInventory[name];
+    return {
+      namaPadaBarisData: item.namaPadaData,
+      jumlahBaris: item.jumlahBaris,
+      konteks: sortedKeys(item.konteks)
     };
   });
 
@@ -5712,6 +5755,7 @@ function auditAksesDaftarAbsensiSemuaGuruV63() {
     spreadsheetDiubah: false,
     jumlahAkunGuru: teacherAccounts.length,
     jumlahBarisDataDibaca: dataRows.length,
+    inventarisNamaGuruPadaBarisPenugasan: assignmentNameList,
     catatan: [
       'Status KELAS_DAN_MASTER_SANTRI_TERBACA berarti backend seharusnya mengirim master santri untuk kelas tersebut.',
       'ID_AKUN_DAN_PENUGASAN_BERBEDA berarti nama cocok tetapi guru_id akun dan baris penugasan berbeda.',

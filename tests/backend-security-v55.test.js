@@ -362,3 +362,11 @@ test('tombol muat ulang absensi melaporkan jumlah siswa, bukan hanya sukses meng
   assert.match(appSource, /0 siswa ditemukan untuk/);
   assert.match(appSource, /Daftar terbaru: ' \+ jumlah \+ ' siswa/);
 });
+
+
+test('audit Guru menampilkan kandidat variasi nama hanya untuk diagnosis, bukan otorisasi', () => {
+  assert.match(integratedSource, /function looseNameKey\\(value\\)/);
+  assert.match(integratedSource, /kelasKandidatNamaLonggar/);
+  assert.match(integratedSource, /inventarisNamaGuruPadaBarisPenugasan/);
+  assert.match(integratedSource, /Kandidat longgar hanya untuk diagnosis; tidak dipakai untuk memberi akses/);
+});
