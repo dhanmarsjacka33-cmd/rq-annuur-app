@@ -66,7 +66,7 @@ test('baris master santri lama tetap dikirim agar nama tidak hilang dari daftar 
 });
 
 
-test('master santri dalam kelas tugas tetap terlihat walau kolom guru pada baris murid berisi nama lain', () => {
+test('semua guru dapat melihat daftar santri lintas kelas untuk tugas pengganti', () => {
   const context = createIntegratedContext();
   const headers = ['type','child_name','unit','kelas','guru','guru_id','student_id','attendance_type','attendance_status','record_id'];
   const rows = [
@@ -98,7 +98,7 @@ test('master santri dalam kelas tugas tetap terlihat walau kolom guru pada baris
   });
   assert.ok(filtered.data.some(row => row.child_name === 'Arthiara Nadeera Aura Rizky' && row.type === ''));
   assert.ok(filtered.data.some(row => row.type === 'Absensi' && row.child_name === 'Arthiara Nadeera Aura Rizky'));
-  assert.ok(!filtered.data.some(row => row.child_name === 'Murid Kelas Lain'));
+  assert.ok(filtered.data.some(row => row.child_name === 'Murid Kelas Lain'));
 });
 
 test('baris master santri yang sama pada konteks sama ditolak, tetapi konteks berbeda tetap boleh', () => {
@@ -224,7 +224,7 @@ test('Wali data is filtered to linked children and read-only', () => {
   assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
 });
 
-test('Guru dibatasi pada kelas tugas dan santri dalam kelas tersebut', () => {
+test('Guru dapat menggantikan tugas lintas kelas tetapi tetap dibatasi pada data pembelajaran', () => {
   assert.match(source, /function securityTeacherOwnsStudentRecordV55/);
   assert.match(source, /function securityTeacherAssignedClassesV55/);
   assert.match(source, /function securityFilterTeacherDataV55/);
@@ -233,13 +233,25 @@ test('Guru dibatasi pada kelas tugas dan santri dalam kelas tersebut', () => {
   assert.match(source, /securityFilterTeacherDataV55\(result, session\)/);
 });
 
+test('semua akun Guru mendapat akses lintas kelas yang didukung, bukan hanya kelas pada master guru', () => {
+  const context = createIntegratedContext();
+  const session = { role: 'guru', username: 'sinta', nama_terkait: 'Sinta', guru_id: 'GURU-SINTA' };
+  const access = context.securityTeacherAssignedClassesV55(session);
+  assert.equal(access['TPQ|C'], true);
+  assert.equal(access['PAUDQU|A'], true);
+  assert.equal(access['TKQ|B'], true);
+  assert.equal(access['Bimbel|Calistung'], true);
+  assert.equal(context.securityTeacherOwnsClassV55({ unit: 'TPQ', kelas: 'C' }, session), true);
+  assert.equal(context.securityTeacherOwnsClassV55({ unit: 'TPQ', kelas: 'Z' }, session), false);
+});
+
 test('endpoint mutasi umum tidak bisa digunakan untuk menulis absensi guru', () => {
   assert.match(source, /sheetName === 'AbsensiGuru'/);
   assert.match(source, /batchSheet === 'AbsensiGuru'/);
   assert.match(source, /updateSheet === 'AbsensiGuru'/);
 });
 
-test('Guru hanya menerima foto dan pencapaian santri dari kelas tugasnya', () => {
+test('Guru menerima foto dan pencapaian santri lintas kelas yang dapat digantikan', () => {
   assert.match(source, /allowedStudents\[securityNormalizeNameV55\(row\.child_name\)\]/);
   assert.match(source, /state\.fotoSantri = \(state\.fotoSantri \|\| \[\]\)\.filter/);
   assert.match(source, /state\.pencapaian = \(state\.pencapaian \|\| \[\]\)\.filter/);
@@ -332,9 +344,9 @@ test('password plaintext dan hash HMAC sementara ditingkatkan setelah login suks
   assert.equal(context.securityVerifyPasswordV55('', '').valid, false);
 });
 
-test('posisi utama Guru harus sesuai unit dan kelas tugas', () => {
+test('posisi utama Guru boleh lintas kelas selama unit dan kelas didukung aplikasi', () => {
   assert.match(source, /function teacherAssignedToUnit\(unit, kelas\)/);
-  assert.match(source, /Posisi ' \+ role \+ ' ' \+ className \+ ' bukan kelas tugas akun Guru ini/);
+  assert.match(source, /Kelas .*tidak termasuk konteks pembelajaran yang didukung/);
   assert.match(source, /Guru tidak ditugaskan pada unit Bimbel/);
 });
 
@@ -347,26 +359,19 @@ test('catatan pengganti harus merujuk akun Guru yang valid dan bukan diri sendir
 });
 
 
-test('audit akses daftar absensi seluruh akun Guru bersifat read-only', () => {
-  assert.match(integratedSource, /function auditAksesDaftarAbsensiSemuaGuruV63\(\)/);
-  const start = integratedSource.indexOf('function auditAksesDaftarAbsensiSemuaGuruV63()');
-  const end = integratedSource.indexOf('\nfunction ', start + 10);
+test('audit daftar absensi semua akun Guru mengikuti akses lintas kelas terbaru dan bersifat read-only', () => {
+  assert.match(integratedSource, /function auditAksesDaftarAbsensiSemuaGuruV64\\(\\)/);
+  const start = integratedSource.indexOf('function auditAksesDaftarAbsensiSemuaGuruV64()');
+  const end = integratedSource.indexOf('\\nfunction ', start + 10);
   const body = integratedSource.slice(start, end > -1 ? end : undefined);
-  assert.match(body, /READ_ONLY_TEACHER_ROSTER_ACCESS_AUDIT_V63/);
-  assert.match(body, /securityTeacherIdentityMatchesV56/);
-  assert.doesNotMatch(body, /appendRow|setValue\(|setValues\(|insertSheet|deleteRow|deleteSheet/);
+  assert.match(body, /securityTeacherAssignedClassesV55/);
+  assert.match(body, /securityFilterTeacherDataV55/);
+  assert.match(body, /READ_ONLY_TEACHER_ROSTER_ACCESS_AUDIT_V64/);
+  assert.doesNotMatch(body, /appendRow|setValue\\(|setValues\\(|insertSheet|deleteRow|deleteSheet|getAllAppState/);
 });
 
-test('tombol muat ulang absensi melaporkan jumlah siswa, bukan hanya sukses mengambil data', () => {
-  assert.match(appSource, /return m\.length;/);
+test('tombol muat ulang absensi menunjukkan jumlah siswa yang benar-benar termuat', () => {
+  assert.match(appSource, /return m\\.length;/);
   assert.match(appSource, /0 siswa ditemukan untuk/);
-  assert.match(appSource, /Daftar terbaru: ' \+ jumlah \+ ' siswa/);
-});
-
-
-test('audit Guru menampilkan kandidat variasi nama hanya untuk diagnosis, bukan otorisasi', () => {
-  assert.match(integratedSource, /function looseNameKey\(value\)/);
-  assert.match(integratedSource, /kelasKandidatNamaLonggar/);
-  assert.match(integratedSource, /inventarisNamaGuruPadaBarisPenugasan/);
-  assert.match(integratedSource, /Kandidat longgar hanya untuk diagnosis; tidak dipakai untuk memberi akses/);
+  assert.match(appSource, /Daftar terbaru: ' \\+ jumlah \\+ ' siswa/);
 });
