@@ -345,3 +345,20 @@ test('catatan pengganti harus merujuk akun Guru yang valid dan bukan diri sendir
   assert.match(source, /validateReplacementTarget\('pengganti_untuk', replacementRole1\)/);
   assert.match(source, /validateReplacementTarget\('pengganti_2_untuk', replacementRole2\)/);
 });
+
+
+test('audit akses daftar absensi seluruh akun Guru bersifat read-only', () => {
+  assert.match(integratedSource, /function auditAksesDaftarAbsensiSemuaGuruV63\(\)/);
+  const start = integratedSource.indexOf('function auditAksesDaftarAbsensiSemuaGuruV63()');
+  const end = integratedSource.indexOf('\nfunction ', start + 10);
+  const body = integratedSource.slice(start, end > -1 ? end : undefined);
+  assert.match(body, /READ_ONLY_TEACHER_ROSTER_ACCESS_AUDIT_V63/);
+  assert.match(body, /securityTeacherIdentityMatchesV56/);
+  assert.doesNotMatch(body, /appendRow|setValue\(|setValues\(|insertSheet|deleteRow|deleteSheet/);
+});
+
+test('tombol muat ulang absensi melaporkan jumlah siswa, bukan hanya sukses mengambil data', () => {
+  assert.match(appSource, /return m\.length;/);
+  assert.match(appSource, /0 siswa ditemukan untuk/);
+  assert.match(appSource, /Daftar terbaru: ' \+ jumlah \+ ' siswa/);
+});

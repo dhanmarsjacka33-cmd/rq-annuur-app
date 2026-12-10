@@ -1656,6 +1656,7 @@ function updateAbsenLists() {
     const style = av.url ? "background:url('" + av.url + "') center/cover" : 'background:' + av.color;
     return '<div class="att-row"><div class="flex items-center gap-2 min-w-0 flex-1"><div class="avatar" style="' + style + ';width:28px;height:28px;font-size:12px">' + (av.url ? '' : av.initial) + '</div><span class="text-sm font-bold truncate">' + n + '</span></div><select data-name="' + n + '" data-type="murid" class="att-select">' + opts + '</select></div>';
   }).join('') : '<p class="text-xs">Kosong / Pilih Lembaga</p>';
+  return m.length;
 }
 
 
@@ -1668,8 +1669,16 @@ if (absenRefreshButton) {
     try {
       const result = await window.appSdk.init(handler, false, { skipFinanceSync: true });
       if (result && result.isOk) {
-        updateAbsenLists();
-        window.showToast('Daftar santri terbaru berhasil dimuat.', 'success');
+        const unit = document.getElementById('absen-unit').value;
+        const kelas = document.getElementById('absen-kelas').value;
+        const jumlah = updateAbsenLists();
+        if (jumlah > 0) {
+          window.showToast('Daftar terbaru: ' + jumlah + ' siswa · ' + unit + ' kelas ' + kelas + '.', 'success', 4500);
+        } else if (!unit || !kelas) {
+          window.showToast('Pilih lembaga dan kelas terlebih dahulu.', 'info', 4500);
+        } else {
+          window.showToast('Server berhasil dihubungi, tetapi 0 siswa ditemukan untuk ' + unit + ' kelas ' + kelas + '. Perlu pemeriksaan penugasan akun Guru.', 'error', 6500);
+        }
       } else {
         window.showToast('Daftar belum berhasil dimuat. Periksa koneksi lalu coba lagi.', 'error');
       }
