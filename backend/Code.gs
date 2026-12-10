@@ -5533,3 +5533,128 @@ function jalankanAuditDetailMasterDataBerulangV61() {
   Logger.log('DETAIL_MASTER_DATA_BERULANG_V61: ' + JSON.stringify(hasil));
   return hasil;
 }
+
+
+/**
+ * AUDIT DAFTAR ABSENSI SEMUA AKUN GURU — V64 (READ-ONLY)
+ *
+ * Menguji hasil filter backend lintas kelas untuk setiap akun Guru.
+ * Audit menggunakan baris Data di memori; tidak memanggil getAllAppState()
+ * karena jalur lama dapat mengisi record_id yang kosong.
+ * Tidak menulis, mengubah, membuat, atau menghapus data Spreadsheet.
+ */
+function auditAksesDaftarAbsensiSemuaGuruV64() {
+  var ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  var accounts = identityReadRowsV56(ss, 'Akun') || [];
+  var dataRows = identityReadRowsV56(ss, 'Data') || [];
+  var probeSession = { role: 'guru', username: '__AUDIT_GURU_V64__' };
+  var supportedAccess = securityTeacherAssignedClassesV55(probeSession);
+  var contextKeys = Object.keys(supportedAccess).sort(function(a, b) {
+    return a.localeCompare(b, 'id');
+  });
+
+  function isStudentMaster(row) {
+    return !!row &&
+      !String(row.type || '').trim() &&
+      !String(row.attendance_type || '').trim() &&
+      !String(row.attendance_status || '').trim() &&
+      !!String(row.child_name || '').trim() &&
+      !!String(row.unit || '').trim() &&
+      !!String(row.kelas || '').trim();
+  }
+
+  function contextKey(row) {
+    return String(row.unit || '').trim() + '|' + String(row.kelas || '').trim();
+  }
+
+  var expectedByContext = {};
+  contextKeys.forEach(function(key) { expectedByContext[key] = 0; });
+  dataRows.forEach(function(row) {
+    if (!isStudentMaster(row)) return;
+    var key = contextKey(row);
+    if (Object.prototype.hasOwnProperty.call(expectedByContext, key)) {
+      expectedByContext[key]++;
+    }
+  });
+
+  var contextSummary = contextKeys.map(function(key) {
+    return { konteks: key, jumlahMasterSantri: expectedByContext[key] || 0 };
+  });
+
+  var teacherAccounts = accounts.filter(function(row) {
+    return String(row.Role || row.role || '').trim().toLowerCase() === 'guru';
+  });
+
+  var teacherReports = teacherAccounts.map(function(account) {
+    var name = String(account.Nama_Terkait || account.nama_terkait || '').trim();
+    var username = String(account.Username || account.username || '').trim();
+    var guruId = String(account.guru_id || '').trim();
+    var session = {
+      role: 'guru',
+      nama_terkait: name,
+      username: username,
+      guru_id: guruId
+    };
+    var allowed = securityTeacherAssignedClassesV55(session);
+    var filtered = securityFilterTeacherDataV55({
+      data: dataRows.map(function(row) { return Object.assign({}, row); }),
+      fotoSantri: [],
+      pencapaian: []
+    }, session);
+
+    var visibleByContext = {};
+    (filtered.data || []).forEach(function(row) {
+      if (!isStudentMaster(row)) return;
+      var key = contextKey(row);
+      visibleByContext[key] = (visibleByContext[key] || 0) + 1;
+    });
+
+    var contextsNotAllowed = contextKeys.filter(function(key) { return !allowed[key]; });
+    var countMismatches = contextKeys.filter(function(key) {
+      return (visibleByContext[key] || 0) !== (expectedByContext[key] || 0);
+    });
+    var hasIdentity = !!(name || username || guruId);
+    var status = !hasIdentity
+      ? 'IDENTITAS_AKUN_GURU_TIDAK_LENGKAP'
+      : (contextsNotAllowed.length || countMismatches.length
+        ? 'PERLU_PEMERIKSAAN_AKSES_LINTAS_KELAS'
+        : 'SEMUA_KONTEKS_DIDUKUNG_TERBACA');
+
+    return {
+      namaGuru: name || username || '(nama akun kosong)',
+      status: status,
+      jumlahKonteksDiizinkan: Object.keys(allowed).length,
+      jumlahKonteksDidukung: contextKeys.length,
+      jumlahMasterSantriTerlihat: Object.keys(visibleByContext).reduce(function(total, key) {
+        return total + visibleByContext[key];
+      }, 0),
+      konteksTidakDiizinkan: contextsNotAllowed,
+      konteksDenganJumlahTidakSesuai: countMismatches
+    };
+  });
+
+  var failedTeachers = teacherReports.filter(function(item) {
+    return item.status !== 'SEMUA_KONTEKS_DIDUKUNG_TERBACA';
+  });
+  var summary = {
+    ok: true,
+    mode: 'READ_ONLY_TEACHER_ROSTER_ACCESS_AUDIT_V64',
+    spreadsheetDiubah: false,
+    jumlahAkunGuru: teacherAccounts.length,
+    jumlahKonteksPembelajaranDidukung: contextKeys.length,
+    jumlahBarisMasterSantriDibaca: contextSummary.reduce(function(total, item) {
+      return total + item.jumlahMasterSantri;
+    }, 0),
+    jumlahAkunGuruLulus: teacherReports.length - failedTeachers.length,
+    jumlahAkunGuruPerluPemeriksaan: failedTeachers.length,
+    masterSantriPerKonteks: contextSummary,
+    hasilPerAkunGuru: teacherReports,
+    catatan: [
+      'Audit menjalankan filter backend lintas kelas untuk setiap akun Guru, bukan membandingkan penugasan pribadi.',
+      'Konteks dengan 0 master santri tetap ditampilkan agar kelas kosong dapat dibedakan dari kelas yang terfilter.',
+      'Audit hanya membaca Spreadsheet dan memproses salinan data di memori.'
+    ]
+  };
+  Logger.log('AUDIT_AKSES_ABSENSI_SEMUA_GURU_V64: ' + JSON.stringify(summary));
+  return summary;
+}
