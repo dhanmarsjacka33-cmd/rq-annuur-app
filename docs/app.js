@@ -1677,14 +1677,14 @@ if (absenRefreshButton) {
         } else if (!unit || !kelas) {
           window.showToast('Pilih lembaga dan kelas terlebih dahulu.', 'info', 4500);
         } else {
-          window.showToast('Server berhasil dihubungi, tetapi 0 siswa ditemukan untuk ' + unit + ' kelas ' + kelas + '. Perlu pemeriksaan penugasan akun Guru.', 'error', 6500);
+          window.showToast('Server berhasil dihubungi, tetapi 0 siswa ditemukan untuk ' + unit + ' kelas ' + kelas + '.', 'error', 6500);
         }
       } else {
         window.showToast('Daftar belum berhasil dimuat. Periksa koneksi lalu coba lagi.', 'error');
       }
     } catch (err) {
       console.error('Gagal memuat ulang daftar santri:', err);
-      window.showToast('Daftar belum berhasil dimuat. Periksa koneksi lalu coba lagi.', 'error');
+      window.showToast('Terjadi kesalahan saat memuat ulang daftar.', 'error');
     } finally {
       button.disabled = false;
       button.textContent = '↻ Muat ulang daftar';
