@@ -512,7 +512,7 @@ function securityTeacherSanitizeAttendanceRatesV55(record, session) {
           throw new Error('Kelas untuk posisi ' + role + ' tidak valid.');
         }
         if (!teacherAssignedToUnit(unit, className)) {
-          throw new Error('Posisi ' + role + ' ' + className + ' bukan kelas tugas akun Guru ini.');
+          throw new Error('Kelas ' + className + ' tidak termasuk konteks pembelajaran yang didukung.');
         }
       }
     }
