@@ -12,6 +12,8 @@ let recordsPencapaian = [];
 let recordsAbsensiGuru = [];
 let studentIdentityContexts = {};
 let dataReady = false;
+let pointHistoryComplete = false;
+let pointHistoryLoadPromise = null;
 let editingRuleId = null;
 let editingRecord = null;
 let appKontakWali = {};
@@ -566,6 +568,7 @@ window.appSdk = {
     try {
       window.showLoading('Memuat data...', 30);
       const res = await window.gas.getAllAppState({ fetchAll: fetchAll, role: role, names: names, guru: guru });
+      pointHistoryComplete = !!fetchAll;
       window.updateLoading(80, 'Memproses...');
       handler.onDataChanged(res);
       if (role === 'bendahara' && !options.skipFinanceSync) {
@@ -819,6 +822,8 @@ window.logout = function() {
   recordsPencapaian = [];
   recordsAbsensiGuru = [];
   studentIdentityContexts = {};
+  pointHistoryComplete = false;
+  pointHistoryLoadPromise = null;
   activeUser = {};
   appKontakWali = {};
   document.getElementById('bottom-nav').classList.remove('visible');
@@ -4129,6 +4134,33 @@ function renderStudentProfileOptions() {
   renderStudentProfileDetail();
 }
 
+function ensureCompletePointHistory(forceReload) {
+  if (pointHistoryComplete && !forceReload) return Promise.resolve(true);
+  if (pointHistoryLoadPromise) return pointHistoryLoadPromise;
+
+  const role = String(activeUser.role || '').toLowerCase();
+  pointHistoryLoadPromise = window.gas.getAllAppState({
+    fetchAll: true,
+    role: role,
+    names: [],
+    guru: ''
+  }).then(function(payload) {
+    if (!payload || payload.error || !Array.isArray(payload.data)) {
+      throw new Error((payload && payload.message) || 'Riwayat poin lengkap tidak tersedia.');
+    }
+    handler.onDataChanged(payload);
+    pointHistoryComplete = true;
+    return true;
+  }).catch(function(error) {
+    pointHistoryComplete = false;
+    throw error;
+  }).finally(function() {
+    pointHistoryLoadPromise = null;
+  });
+
+  return pointHistoryLoadPromise;
+}
+
 function loadStudentProfileData() {
   const role = String(activeUser.role || '').toLowerCase();
   const status = document.getElementById('profile-body');
@@ -4170,9 +4202,8 @@ function loadStudentProfileData() {
   }
 
   status.innerHTML = '<p class="text-xs text-center py-5">Memuat seluruh riwayat santri...</p>';
-  window.gas.getAllAppState({ fetchAll: true, role: role, names: [], guru: '' })
-    .then(function(payload) {
-      handler.onDataChanged(payload || {});
+  ensureCompletePointHistory(true)
+    .then(function() {
       buildProfilesFromCurrentState();
     })
     .catch(function(err) {
@@ -4223,8 +4254,7 @@ function renderStudentProfileDetail() {
   const submissions = academic.filter(function(row) {
     return setoranTypes.indexOf(String(row.type || '')) > -1;
   });
-  const points = academic.filter(function(row) { return row.type === 'Poin'; })
-    .reduce(function(total, row) { return total + (Number(row.points) || 0); }, 0);
+  const points = window.StudentProfileTools.sumPoints(profile, records);
   const attendance = academic.filter(function(row) {
     return row.type === 'Absensi' && String(row.attendance_type || '') === 'murid';
   });
@@ -4527,22 +4557,56 @@ window.updateQpKelasOptions = function() {
   onQpFilterChanged();
 };
 
-function openQuickPoint() {
+async function openQuickPoint() {
   if (!dataReady) return window.showToast('Memuat data...', 'info');
 
-  // Gunakan baris master sebagai sumber daftar dan identitas lembaga/kelas murid.
+  if (!pointHistoryComplete) {
+    window.showLoading('Menyamakan riwayat poin dengan Profil Santri...', 35);
+    try {
+      await ensureCompletePointHistory(false);
+    } catch (error) {
+      console.error('Poin Cepat:', error);
+      window.showToast('Gagal memuat riwayat poin lengkap. Poin tidak ditampilkan agar tidak keliru.', 'error', 4500);
+      return;
+    } finally {
+      window.hideLoading();
+    }
+  }
+
+  // Daftar dan angka Poin Cepat memakai profil identitas yang sama dengan Profil Santri.
   const masterRows = records.filter(function(r) {
-    return r.child_name && r.unit && (!r.type || !String(r.type).trim());
+    return r.child_name && r.unit && r.kelas &&
+      !String(r.type || '').trim() &&
+      !String(r.attendance_type || '').trim() &&
+      !String(r.attendance_status || '').trim();
   });
   const sourceRows = masterRows.length ? masterRows : records.filter(function(r) { return r.child_name && r.unit; });
+  const qpProfiles = window.StudentProfileTools
+    ? window.StudentProfileTools.buildProfiles(masterRows, null, studentIdentityContexts)
+    : [];
   qpAllMurid = Array.from(new Set(sourceRows.map(function(r) { return r.child_name; }))).sort(function(a, b) {
     return a.localeCompare(b, 'id');
   });
   window.qpMuridMap = {};
+  window.qpProfileMap = {};
   sourceRows.forEach(function(r) {
-    if (r.child_name && !qpMuridMap[r.child_name]) {
-      qpMuridMap[r.child_name] = { unit: r.unit || '', kelas: r.kelas || '' };
-    }
+    const name = r.child_name;
+    if (!name || window.qpMuridMap[name]) return;
+
+    const context = String(r.unit || '').trim().toLowerCase() + '|' + String(r.kelas || '').trim().toLowerCase();
+    const matchingProfiles = qpProfiles.filter(function(p) {
+      return p.normalizedName === window.StudentProfileTools.normalizeName(name) &&
+        p.contexts.indexOf(context) > -1;
+    });
+    const profile = matchingProfiles.length === 1 ? matchingProfiles[0] : null;
+    const profileReady = !!(profile && !profile.identityNeedsReview && !profile.legacyLinkAmbiguous);
+
+    window.qpMuridMap[name] = {
+      unit: r.unit || '',
+      kelas: r.kelas || '',
+      profileReady: profileReady
+    };
+    if (profileReady) window.qpProfileMap[name] = profile;
   });
 
   qpActivePresets = [];
@@ -4757,18 +4821,29 @@ function renderQpMuridBtn(name) {
   const bg = isSelected ? 'linear-gradient(135deg,#FFD166,#FFB085)' : 'var(--bg)';
   const border = isSelected ? '#FFD166' : 'var(--border)';
   const safeName = escapeHtml(name);
-  const currentPoints = computeStatsForChild(name).poin;
-  return '<button type="button" data-qpname="' + safeName + '" class="qp-murid-btn flex items-center gap-2 p-2 rounded-xl border-2 text-left min-w-0" style="background:' + bg + ';border-color:' + border + '">' +
+  const qpProfile = window.qpProfileMap && window.qpProfileMap[name];
+  const profileReady = !!qpProfile;
+  const currentPoints = profileReady
+    ? window.StudentProfileTools.sumPoints(qpProfile, records)
+    : null;
+  const disabledAttr = profileReady ? '' : ' disabled aria-disabled="true"';
+  return '<button type="button" data-qpname="' + safeName + '" class="qp-murid-btn flex items-center gap-2 p-2 rounded-xl border-2 text-left min-w-0"' + disabledAttr + ' style="background:' + bg + ';border-color:' + border + '">' +
     '<div class="avatar" style="' + avStyle + ';width:32px;height:32px;font-size:12px;flex:0 0 32px">' + (av.url ? '' : escapeHtml(av.initial)) + '</div>' +
     '<span class="flex-1 min-w-0">' +
       '<span class="block text-xs font-extrabold break-words leading-tight">' + safeName + '</span>' +
-      '<span class="block text-[10px] font-extrabold mt-1" style="color:var(--blue)">⭐ ' + currentPoints + ' poin saat ini</span>' +
+      '<span class="block text-[10px] font-extrabold mt-1" style="color:var(--blue)">' +
+        (profileReady ? '⭐ ' + currentPoints + ' poin saat ini' : '⚠️ Identitas perlu diverifikasi') +
+      '</span>' +
     '</span>' +
     (isSelected ? '<span class="text-sm font-extrabold flex-shrink-0">✓</span>' : '') +
   '</button>';
 }
 
 function toggleQpMurid(name) {
+  if (!window.qpProfileMap || !window.qpProfileMap[name]) {
+    window.showToast('Identitas santri belum dapat dipastikan. Periksa Profil Santri terlebih dahulu.', 'error', 4000);
+    return;
+  }
   if (qpSelectedMurid.has(name)) qpSelectedMurid.delete(name);
   else qpSelectedMurid.add(name);
   renderQpRecent();
@@ -4804,6 +4879,14 @@ async function saveQuickPoint() {
 
   const presetSnapshot = qpActivePresets.slice();
   const muridArr = Array.from(qpSelectedMurid);
+  const unresolved = muridArr.some(function(name) {
+    return !window.qpMuridMap || !window.qpMuridMap[name] || !window.qpMuridMap[name].profileReady;
+  });
+  if (unresolved) {
+    window.showToast('Ada identitas santri yang perlu diverifikasi. Tidak ada poin yang disimpan.', 'error', 4500);
+    btn.disabled = false;
+    return;
+  }
 
   const recordsToSend = [];
   muridArr.forEach(function(name) {
@@ -4887,7 +4970,13 @@ async function saveQuickPoint() {
       btn.disabled = false;
     }, 500);
 
-    window.appSdk.init(handler, false);
+    window.appSdk.init(handler, true).then(function(result) {
+      if (result && result.isOk) {
+        const filter = document.getElementById('qp-search').value;
+        renderQpMuridList(filter);
+        renderQpRecent();
+      }
+    });
 
   } catch (e) {
     records = records.filter(function(r) { return !r.__optimistic; });

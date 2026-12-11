@@ -56,5 +56,5 @@ test('ekspor PDF dan efek konfeti tetap memakai loader saat dibutuhkan', () => {
 });
 
 test('cache PWA memakai versi baru untuk perubahan pemuatan aset', () => {
-  assert.match(sw, /mutabaah-v2\.7-lazy-assets/);
+  assert.match(sw, /mutabaah-v2\.8-consistent-points/);
 });
