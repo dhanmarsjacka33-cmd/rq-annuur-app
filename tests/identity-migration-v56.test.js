@@ -368,7 +368,9 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
     ['D-1', '2026-01-02', 'TPQ', 'C', 'Dani', 'Setoran', '', '', 'STU_SHARED'],
     ['E-1', '2026-01-02', 'TPQ', 'D', 'Eko', 'Setoran', '', '', 'STU_SHARED'],
     ['F-1', '2026-01-02', 'TPQ', 'E', 'Fira', '', '', '', ''],
-    ['F-2', '2026-01-03', 'TPQ', 'E', 'Fira', '', '', '', '']
+    ['F-2', '2026-01-03', 'TPQ', 'E', 'Fira', '', '', '', ''],
+    ['G-1', '2026-01-02', 'TPQ', 'F', 'Gina', '', '', '', 'STU_GINA'],
+    ['G-2', '2026-01-03', 'TPQ', 'F', 'GINA', '', '', '', 'STU_GINA']
   ];
   const finance = [
     ['record_id', 'date', 'unit', 'kelas', 'child_name', 'student_id'],
@@ -395,7 +397,8 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
   const planCode = section(backend, 'function identityKnownAnomalyRowsV59()', 'function previewPembuatanIdSantriV59(');
   const key = value => normalizeName(value);
   const confirmed = {
-    'alesha mehrunisa wasifa': ['paudqu|a', 'tkq|a']
+    'alesha mehrunisa wasifa': ['paudqu|a', 'tkq|a'],
+    'gina': ['tpq|f']
   };
   const buildPlan = new Function(
     'identityNormalizeStudentKeyV56',
@@ -404,16 +407,19 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
   )(key, () => confirmed);
   const plan = buildPlan(ss);
   assert.equal(plan.ok, true);
-  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 5);
+  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 6);
   assert.deepEqual(plan.eligible.map(item => item.key).sort(), [
     'alesha mehrunisa wasifa',
     'alya putri',
     'fira',
+    'gina',
     'muhammad arsha alvarendra',
     'raka'
   ]);
   assert.equal(plan.eligible.find(item => item.key === 'raka').masterAction, 'BUAT_MASTER_SANTRI');
   assert.equal(plan.eligible.find(item => item.key === 'fira').dataRowNumbers.length, 2);
+  assert.equal(plan.eligible.find(item => item.key === 'gina').dataRowNumbers.length, 2);
+  assert.equal(plan.eligible.find(item => item.key === 'gina').existingStudentId, 'STU_GINA');
   assert.ok(!plan.skippedGroups.some(item => item.nama === 'Muhammad Arsha Alvarendra'));
   assert.ok(plan.skippedGroups.some(item =>
     item.nama === 'Bima' &&
