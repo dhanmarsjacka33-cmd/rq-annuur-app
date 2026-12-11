@@ -2,6 +2,7 @@
    RQ AN-NUUR — BACKEND v5.5 SECURE (TERINTEGRASI)
    Basis: v5.4 + perbaikan pencocokan nama santri
    Keamanan: sesi tervalidasi, pembatasan role, hash password PBKDF2
+   Peta: utilitas & identitas V56 → skema/API → operasi aplikasi → security → audit/migrasi V57+.
    ========================================================== */
 
 function getSheetUrl() {
@@ -1969,6 +1970,9 @@ function jalankanAuditPemetaanManualSeptianV56() {
   return result;
 }
 
+// ============================================================
+// SKEMA SPREADSHEET & ROUTER HTTP
+// ============================================================
 function checkAndInitSheets() {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   let akun = ss.getSheetByName('Akun');
@@ -1981,7 +1985,19 @@ function checkAndInitSheets() {
     initSheet(ss, 'Akun', ['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
   }
   initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id']);
-  initSheet(ss, 'KeuanganSantri', ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by','student_id']);
+  initSheet(ss, 'KeuanganSantri', [
+    'record_id',
+    'date',
+    'unit',
+    'kelas',
+    'child_name',
+    'kategori',
+    'nominal',
+    'keterangan',
+    'iuran_range',
+    'input_by',
+    'student_id'
+  ]);
   initSheet(ss, 'BukuKas', ['record_id','date','jenis','kategori','nominal','keterangan','input_by']);
   initSheet(ss, 'RekapGaji', ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji','guru_id']);
   initSheet(ss, 'MasterKategori', ['record_id','jenis','kategori','aktif']);
@@ -2038,7 +2054,6 @@ function doOptions(e) {
     .setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
-// (Fungsi doOptions ganda telah dihapus)
 
 function handleRequest(e) {
   try {
@@ -2133,6 +2148,9 @@ function getAuditKeuangan(payload) {
   return { sukses: true, data: out };
 }
 
+// ============================================================
+// OPERASI APLIKASI: LOGIN, ABSENSI, KEUANGAN, DAN DATA
+// ============================================================
 function prosesLogin(username, password) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -3669,6 +3687,9 @@ function secureHandleRequestV55(e, method) {
  * identityNormalizeStudentKeyV56. Daftar ini hanya bukti konfirmasi, bukan
  * perintah untuk menulis data.
  */
+// ============================================================
+// AUDIT & PEMETAAN IDENTITAS SANTRI LANJUTAN
+// ============================================================
 function identityConfirmedContextsV58() {
   return {
     'abyan reyno safaraz': ['paudqu|b', 'tkq|b'],
