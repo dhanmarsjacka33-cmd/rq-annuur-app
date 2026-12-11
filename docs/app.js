@@ -1351,6 +1351,63 @@ function checkAnomali() {
   }
 }
 
+function refreshAfterDataRecordSaveV65(record) {
+  const type = String(record && record.type || '').trim();
+  const historyTypes = [
+    'Setoran Jilid', 'Setoran Jilid & Tilawah', 'Setoran Hafalan',
+    'Setoran Doa', 'Setoran Hadits', 'Absensi Guru Manual', 'Poin'
+  ];
+  if (historyTypes.indexOf(type) > -1) updateHistory(records);
+
+  // Perubahan setoran/poin/absensi memengaruhi capaian; menu lain tidak perlu
+  // dirender ulang setiap kali satu transaksi tersimpan.
+  if (type === 'Poin' || type === 'Absensi' || type.indexOf('Setoran') === 0 || type === 'Bimbel') {
+    updateLeaderboard();
+  }
+  if (activeUser.role && activeUser.role.toLowerCase() === 'guru') {
+    renderGuruDashboard();
+  }
+  const absenScreen = document.getElementById('absen-screen');
+  if (type === 'Absensi' && absenScreen && absenScreen.classList.contains('active')) {
+    updateAbsenLists();
+  }
+}
+
+function appendSavedBatchRecordsV65(sourceRecords, response) {
+  if (!response || !Array.isArray(response.results)) return [];
+  const existingIds = new Set(records.map(function(row) {
+    return String(row && (row.record_id || row.__backendId) || '').trim();
+  }).filter(Boolean));
+  const savedRecords = [];
+
+  response.results.forEach(function(item) {
+    if (!item || !item.ok || !Number.isInteger(Number(item.index))) return;
+    const source = sourceRecords[Number(item.index)];
+    const recordId = String(item.record_id || '').trim();
+    if (!source || !recordId || existingIds.has(recordId)) return;
+
+    const saved = Object.assign({}, source, {
+      record_id: recordId,
+      __backendId: recordId,
+      student_id: String(item.student_id || ''),
+      guru_id: String(item.guru_id || '')
+    });
+    delete saved.__optimistic;
+    records.push(saved);
+    savedRecords.push(saved);
+    existingIds.add(recordId);
+  });
+
+  if (savedRecords.length) {
+    updateHistory(records);
+    updateLeaderboard();
+    if (activeUser.role && activeUser.role.toLowerCase() === 'guru') renderGuruDashboard();
+    const pointsScreen = document.getElementById('points-screen');
+    if (pointsScreen && pointsScreen.classList.contains('active')) updatePointsChildList();
+  }
+  return savedRecords;
+}
+
 async function saveForm(record, button, statusId, formToClearIds) {
   if (!dataReady) return setStatus(statusId, 'Menyiapkan data...', true);
   setSaving(button, true);
@@ -1369,7 +1426,7 @@ async function saveForm(record, button, statusId, formToClearIds) {
     } else {
       records.push(record);
     }
-    handler.onDataChanged({ data: records, keuSantri: recordsKeu, bukuKas: recordsKas, kontakWali: appKontakWali, masterKategori: recordsKategori, fotoSantri: recordsFoto, pencapaian: recordsPencapaian, absensiGuru: recordsAbsensiGuru });
+    refreshAfterDataRecordSaveV65(record);
     if (formToClearIds) formToClearIds.forEach(function(id) {
       const el = document.getElementById(id);
       if (el) el.value = '';
@@ -1614,16 +1671,28 @@ document.getElementById('points-form').addEventListener('submit', async function
       points: amt, points_note: nte, points_rule_name: nte, points_rule_active: true
     };
   });
-  const res = await window.gas.saveBatch('Data', recordsToSend);
-  setSaving(btn, false);
-  document.getElementById('points-amount').value = '';
-  document.getElementById('points-note').value = '';
-  if (res && res.sukses) {
-    window.celebrate(res.saved + ' poin tersimpan! ⭐');
-  } else {
-    window.showToast('Gagal menyimpan.', 'error');
+  try {
+    const res = await window.gas.saveBatch('Data', recordsToSend);
+    if (res && res.sukses) {
+      const saved = appendSavedBatchRecordsV65(recordsToSend, res);
+      if (saved.length) {
+        document.getElementById('points-amount').value = '';
+        document.getElementById('points-note').value = '';
+        window.celebrate(saved.length + ' poin tersimpan! ⭐');
+      } else {
+        window.showToast('Server belum mengonfirmasi catatan poin tersimpan.', 'error');
+      }
+      const failed = Array.isArray(res.results) ? res.results.filter(function(item) { return !item.ok; }).length : 0;
+      if (failed) window.showToast(failed + ' catatan poin gagal disimpan.', 'error', 4000);
+    } else {
+      window.showToast('Gagal menyimpan: ' + (res && res.error ? res.error : 'koneksi bermasalah'), 'error');
+    }
+  } catch (error) {
+    console.error('Gagal menyimpan poin:', error);
+    window.showToast('Respons simpan tidak diterima. Periksa riwayat sebelum mengirim ulang agar tidak dobel.', 'error', 5000);
+  } finally {
+    setSaving(btn, false);
   }
-  window.appSdk.init(handler, false);
 });
 
 function normalizeStudentRosterNameKeyV62(value) {
@@ -4910,18 +4979,8 @@ async function saveQuickPoint() {
     });
   });
 
-  const stamp = Date.now();
-  const tempRecords = recordsToSend.map(function(r, idx) {
-    return Object.assign({}, r, {
-      record_id: 'TEMP_QP_' + stamp + '_' + idx,
-      __backendId: 'TEMP_QP_' + stamp + '_' + idx,
-      __optimistic: true
-    });
-  });
-  tempRecords.forEach(function(r) { records.push(r); });
-  handler.onDataChanged({ data: records, keuSantri: recordsKeu, bukuKas: recordsKas, kontakWali: appKontakWali, masterKategori: recordsKategori, fotoSantri: recordsFoto, pencapaian: recordsPencapaian, absensiGuru: recordsAbsensiGuru });
   if (window.vibrate) window.vibrate([20, 10, 20]);
-  statusEl.textContent = '⚡ Tersimpan (syncing...)';
+  statusEl.textContent = '⚡ Menunggu konfirmasi server...';
 
   muridArr.forEach(function(n) {
     qpRecentMurid = [n].concat(qpRecentMurid.filter(function(x) { return x !== n; })).slice(0, 6);
@@ -4931,10 +4990,7 @@ async function saveQuickPoint() {
   try {
     const res = await window.gas.saveBatch('Data', recordsToSend);
 
-    records = records.filter(function(r) { return !r.__optimistic; });
-
     if (!res || !res.sukses) {
-      handler.onDataChanged({ data: records, keuSantri: recordsKeu, bukuKas: recordsKas, kontakWali: appKontakWali, masterKategori: recordsKategori, fotoSantri: recordsFoto, pencapaian: recordsPencapaian, absensiGuru: recordsAbsensiGuru });
       statusEl.textContent = '❌ Gagal: ' + (res && res.error ? res.error : 'Unknown');
       statusEl.style.color = '#c83252';
       btn.disabled = false;
@@ -4943,6 +4999,7 @@ async function saveQuickPoint() {
 
     const okList = res.results.filter(function(r) { return r.ok; });
     const failList = res.results.filter(function(r) { return !r.ok; });
+    appendSavedBatchRecordsV65(recordsToSend, res);
 
     statusEl.textContent = '✅ ' + okList.length + ' murid tersimpan' + (failList.length > 0 ? ' (' + failList.length + ' gagal)' : '');
 
@@ -4970,17 +5027,10 @@ async function saveQuickPoint() {
       btn.disabled = false;
     }, 500);
 
-    window.appSdk.init(handler, true).then(function(result) {
-      if (result && result.isOk) {
-        const filter = document.getElementById('qp-search').value;
-        renderQpMuridList(filter);
-        renderQpRecent();
-      }
-    });
+    // Riwayat penuh sudah dimuat sebelum layar Poin Cepat dibuka.
+    // Catatan baru ditambahkan memakai ID hasil validasi backend; tidak perlu fetch ulang.
 
   } catch (e) {
-    records = records.filter(function(r) { return !r.__optimistic; });
-    handler.onDataChanged({ data: records, keuSantri: recordsKeu, bukuKas: recordsKas, kontakWali: appKontakWali, masterKategori: recordsKategori, fotoSantri: recordsFoto, pencapaian: recordsPencapaian, absensiGuru: recordsAbsensiGuru });
     statusEl.textContent = '❌ Error: ' + e.message;
     statusEl.style.color = '#c83252';
     btn.disabled = false;
