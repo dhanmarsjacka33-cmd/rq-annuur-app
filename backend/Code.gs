@@ -2742,7 +2742,7 @@ function updateSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
-  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsForRecordsV65(ss, record));
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const targetId = record.record_id || record.__backendId;
   const idI = headers.indexOf('record_id');
