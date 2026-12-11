@@ -371,7 +371,7 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
     ['AR-T', '2026-01-03', 'TKQ', 'B', 'Muhammad Arsha Alvarendra', 'Setoran', '', '', ''],
     ['ID_1789707087164_407', '2026-01-03', 'Bimbel', 'Calistung', 'Muhammad Arsha Alvarendra', 'Absensi', 'murid', 'Alpha', ''],
     ['B-1', '2026-01-02', 'TPQ', 'A', 'Bima', 'Setoran', '', '', ''],
-    ['B-2', '2026-01-03', 'TKQ', 'B', 'BIMA', 'Setoran', '', '', ''],
+    ['B-2', '2026-01-03', 'TKQ', 'B', 'Bima.', 'Setoran', '', '', ''],
     ['C-1', '2026-01-01', 'TPQ', 'A', 'Citra', '', '', '', ''],
     ['C-2', '2026-01-02', 'TPQ', 'A', 'CITRA', '', '', '', ''],
     ['D-1', '2026-01-02', 'TPQ', 'C', 'Dani', 'Setoran', '', '', 'STU_SHARED'],
@@ -379,7 +379,9 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
     ['F-1', '2026-01-02', 'TPQ', 'E', 'Fira', '', '', '', ''],
     ['F-2', '2026-01-03', 'TPQ', 'E', 'Fira', '', '', '', ''],
     ['G-1', '2026-01-02', 'TPQ', 'F', 'Gina', '', '', '', 'STU_GINA'],
-    ['G-2', '2026-01-03', 'TPQ', 'F', 'GINA', '', '', '', 'STU_GINA']
+    ['G-2', '2026-01-03', 'TPQ', 'F', 'GINA', '', '', '', 'STU_GINA'],
+    ['H-1', '2026-01-02', 'TPQ', 'G', 'Dina', 'Setoran', '', '', ''],
+    ['H-2', '2026-01-03', 'TKQ', 'G', 'DINA', 'Setoran', '', '', '']
   ];
   const finance = [
     ['record_id', 'date', 'unit', 'kelas', 'child_name', 'student_id'],
@@ -416,10 +418,12 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
   )(key, () => confirmed);
   const plan = buildPlan(ss);
   assert.equal(plan.ok, true);
-  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 6);
+  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 8);
   assert.deepEqual(plan.eligible.map(item => item.key).sort(), [
     'alesha mehrunisa wasifa',
     'alya putri',
+    'citra',
+    'dina',
     'fira',
     'gina',
     'muhammad arsha alvarendra',
@@ -427,6 +431,8 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
   ]);
   assert.equal(plan.eligible.find(item => item.key === 'raka').masterAction, 'BUAT_MASTER_SANTRI');
   assert.equal(plan.eligible.find(item => item.key === 'fira').dataRowNumbers.length, 2);
+  assert.equal(plan.eligible.find(item => item.key === 'citra').dataRowNumbers.length, 2);
+  assert.equal(plan.eligible.find(item => item.key === 'dina').dataRowNumbers.length, 2);
   assert.equal(plan.eligible.find(item => item.key === 'gina').dataRowNumbers.length, 2);
   assert.equal(plan.eligible.find(item => item.key === 'gina').existingStudentId, 'STU_GINA');
   assert.ok(!plan.skippedGroups.some(item => item.nama === 'Muhammad Arsha Alvarendra'));
@@ -435,7 +441,6 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
     item.alasan === 'MULTI_KONTEKS_BELUM_DISETUJUI' &&
     item.namaPerKonteks.length === 2
   ));
-  assert.ok(plan.skippedGroups.some(item => item.nama === 'Citra' && item.alasan === 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS'));
   assert.ok(plan.skippedGroups.some(item => item.nama === 'Dani' && item.alasan === 'STUDENT_ID_DIPAKAI_NAMA_LAIN'));
   assert.ok(plan.skippedGroups.some(item => item.nama === 'Eko' && item.alasan === 'STUDENT_ID_DIPAKAI_NAMA_LAIN'));
   assert.ok(plan.skippedRecords.some(item => item.record_id === 'ID_1789707087164_407'));

@@ -4602,17 +4602,23 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     return u && c ? u + '|' + c : '';
   }
 
-  // Nama lintas konteks hanya otomatis disatukan bila teks nama yang tersimpan
-  // sama persis pada setiap konteks. Tidak ada fuzzy matching, alias perkiraan,
-  // pengubahan urutan kata, atau penyamaan perbedaan ejaan/kapitalisasi.
+  // Nama lintas konteks otomatis disatukan bila ejaan, tanda baca, dan urutan
+  // katanya sama pada setiap konteks; kapitalisasi dan spasi tepi diabaikan.
+  // Tidak ada fuzzy matching atau penyamaan variasi ejaan/urutan kata.
   function exactNameEvidenceAcrossContexts(group, contexts) {
     var namesByContext = Object.create(null);
     function addName(context, value) {
       if (!context) return;
-      var rawName = value === null || value === undefined ? '' : String(value);
-      if (!rawName.trim()) return;
+      var rawName = value === null || value === undefined ? '' : String(value).trim();
+      if (!rawName) return;
       if (!namesByContext[context]) namesByContext[context] = Object.create(null);
-      namesByContext[context][rawName] = true;
+      // Kapitalisasi bukan perbedaan identitas. Tanda baca, ejaan, dan urutan
+      // kata tetap dipertahankan sehingga variasi nama tidak digabung otomatis.
+      var comparisonKey = rawName.toLowerCase();
+      if (!namesByContext[context][comparisonKey]) namesByContext[context][comparisonKey] = [];
+      if (namesByContext[context][comparisonKey].indexOf(rawName) === -1) {
+        namesByContext[context][comparisonKey].push(rawName);
+      }
     }
     group.Data.concat(group.KeuanganSantri).forEach(function(row) {
       addName(contextKey(row.unit, row.kelas), row.child_name);
@@ -4621,15 +4627,22 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
       addName(contextKey(row.unit, row.kelas), row.nama);
     });
     var detail = contexts.map(function(context) {
+      var byName = namesByContext[context] || Object.create(null);
       return {
         konteks: context,
-        nama: Object.keys(namesByContext[context] || {}).sort()
+        nama: Object.keys(byName).sort().map(function(key) {
+          return byName[key].slice().sort()[0];
+        }),
+        namaPembanding: Object.keys(byName).sort()
       };
     });
     var isExactMatch = contexts.length > 1 &&
-      detail.every(function(item) { return item.nama.length === 1; }) &&
-      detail.every(function(item) { return item.nama[0] === detail[0].nama[0]; });
-    return { cocokPersis: isExactMatch, namaPerKonteks: detail };
+      detail.every(function(item) { return item.namaPembanding.length === 1; }) &&
+      detail.every(function(item) { return item.namaPembanding[0] === detail[0].namaPembanding[0]; });
+    var report = detail.map(function(item) {
+      return { konteks: item.konteks, nama: item.nama };
+    });
+    return { cocokPersis: isExactMatch, namaPerKonteks: report };
   }
 
   function readSheet(sheetName) {
@@ -4931,8 +4944,9 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
         var exactNames = [];
         var ids = [];
         rows.forEach(function(row) {
-          var rawName = String(row.child_name === null || row.child_name === undefined ? '' : row.child_name);
-          if (rawName && exactNames.indexOf(rawName) === -1) exactNames.push(rawName);
+          var rawName = String(row.child_name === null || row.child_name === undefined ? '' : row.child_name).trim();
+          var comparableName = rawName.toLowerCase();
+          if (comparableName && exactNames.indexOf(comparableName) === -1) exactNames.push(comparableName);
           var id = clean(row.student_id);
           if (id && ids.indexOf(id) === -1) ids.push(id);
         });
@@ -5191,7 +5205,7 @@ function previewPembuatanIdSantriV59(offset, limit) {
     contohBarisAnomaliDilewati: plan.skippedRecords.slice(0, 30),
     totalBarisAnomaliDilewati: plan.skippedRecords.length,
     catatan: [
-      'Nama yang sama persis pada setiap konteks diproses sebagai satu identitas; variasi ejaan/nama tetap ditahan untuk konfirmasi.',
+      'Nama dengan ejaan, tanda baca, dan urutan kata sama diproses sebagai satu identitas meskipun kapitalisasi berbeda; variasi ejaan tetap ditahan untuk konfirmasi.',
       'Baris master berulang dipertahankan; hanya boleh berbagi ID bila namanya persis sama, ID-nya tidak bertentangan, atau konteksnya telah dikonfirmasi pengguna.',
       'Anomali record_id, transaksi/absensi yang sudah ditandai, dan baris tanpa konteks tidak diubah.',
       'Fungsi ini tidak membuat baris master di Data dan tidak menyentuh FotoSantri, Pencapaian, atau Akun.'
