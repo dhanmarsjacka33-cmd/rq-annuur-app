@@ -2172,10 +2172,10 @@ function simpanAbsenGuru(payload) {
   return { sukses: true, record_id: recordId, total_fee: r.total_fee };
 }
 function updateAbsenGuru(payload) {
-  checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const sheet = ss.getSheetByName('AbsensiGuru');
-  const identityMaps = identityBuildLookupMapsV56(ss);
+  const sheet = prepareWriteSheetV65(ss, 'AbsensiGuru');
+  if (!sheet) return { sukses: false, error: 'SHEET_ABSENSI_GURU_TIDAK_DITEMUKAN' };
+  const identityMaps = identityBuildLookupMapsV56(ss, { students: false, teachers: true });
   const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const targetId = r.record_id || r.__backendId;
 
@@ -2714,6 +2714,8 @@ function saveBatchData(sheetName, records) {
         });
         return;
       }
+      // Cegah dua baris absensi dengan murid dan tanggal yang sama di batch ini.
+      existingAttendanceKeys[childName + '|' + today] = { attendanceStatus: 'pada batch yang sama' };
     }
 
     if (!record.record_id) record.record_id = 'ID_' + Date.now() + '_' + idx + '_' + Math.floor(Math.random() * 10000);
