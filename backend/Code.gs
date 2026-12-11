@@ -4876,7 +4876,55 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     var duplicateMasterContexts = Object.keys(dataMasterCounts).filter(function(ctx) {
       return dataMasterCounts[ctx] > 1;
     });
-    if (duplicateMasterContexts.length) {
+
+    // Pengecualian sangat terbatas berdasarkan konfirmasi eksplisit pengguna:
+    // kedua baris master Arthiara di TPQ C adalah anak yang sama dan harus
+    // dipertahankan. Satu ID boleh dipakai bersama hanya jika seluruh kondisi
+    // audit V61 masih persis cocok; perubahan record_id/konteks/registry/ID
+    // membuat kelompok kembali ditahan.
+    var approvedDuplicateMasterConfig = key === 'arthiara nadeera aura rizky'
+      ? {
+          context: 'tpq|c',
+          recordIds: [
+            'ID_1791364705442_4552',
+            'ID_1796724384770_4328'
+          ]
+        }
+      : null;
+    var approvedDuplicateMasterRows = approvedDuplicateMasterConfig
+      ? group.Data.filter(function(row) {
+          var isMaster = !clean(row.type) &&
+            !clean(row.attendance_type) &&
+            !clean(row.attendance_status) &&
+            !!clean(row.unit) &&
+            !!clean(row.kelas);
+          return isMaster &&
+            contextKey(row.unit, row.kelas) === approvedDuplicateMasterConfig.context;
+        })
+      : [];
+    var actualApprovedMasterRecordIds = approvedDuplicateMasterRows.map(function(row) {
+      return clean(row.record_id);
+    }).sort();
+    var expectedApprovedMasterRecordIds = approvedDuplicateMasterConfig
+      ? approvedDuplicateMasterConfig.recordIds.slice().sort()
+      : [];
+    var groupContextKeys = Object.keys(group.contexts).sort();
+    var confirmedDuplicateMasterIsExact = !!approvedDuplicateMasterConfig &&
+      group.MasterSantri.length === 0 &&
+      groupContextKeys.length === 1 &&
+      groupContextKeys[0] === approvedDuplicateMasterConfig.context &&
+      duplicateMasterContexts.length === 1 &&
+      duplicateMasterContexts[0] === approvedDuplicateMasterConfig.context &&
+      approvedDuplicateMasterRows.length === expectedApprovedMasterRecordIds.length &&
+      actualApprovedMasterRecordIds.length === expectedApprovedMasterRecordIds.length &&
+      actualApprovedMasterRecordIds.every(function(recordId, index) {
+        return !!recordId && recordId === expectedApprovedMasterRecordIds[index];
+      }) &&
+      approvedDuplicateMasterRows.every(function(row) {
+        return !clean(row.student_id);
+      });
+
+    if (duplicateMasterContexts.length && !confirmedDuplicateMasterIsExact) {
       skippedGroups.push({
         nama: group.name,
         konteks: observedContexts,
