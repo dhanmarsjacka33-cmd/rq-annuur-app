@@ -384,6 +384,67 @@ body {
   }
 }
 
+
+/* Menu overlay: harus berada di atas navigasi bawah dan tetap dapat digulir
+   pada Chromebook/laptop dengan tinggi viewport pendek atau zoom besar. */
+#modal-menu-sheet {
+  z-index: 10000 !important;
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#modal-menu-sheet .modal-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 760px);
+  max-width: 760px !important;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  min-height: 0;
+  margin: 0 auto !important;
+  overflow: hidden;
+  border-radius: 24px !important;
+}
+#modal-menu-sheet .modal-card > .flex {
+  flex: 0 0 auto;
+}
+#menu-sheet-content {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  gap: 12px;
+  min-height: 0;
+  max-height: calc(100vh - 136px);
+  max-height: calc(100dvh - 136px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px max(12px, env(safe-area-inset-bottom));
+}
+#menu-sheet-content > .menu-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 84px;
+  padding: 12px 10px;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+@media (max-height: 560px) {
+  #modal-menu-sheet .modal-card {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  #menu-sheet-content {
+    max-height: calc(100vh - 112px);
+    max-height: calc(100dvh - 112px);
+  }
+}
+
 </style>
 </head>
 <body>
@@ -1486,7 +1547,7 @@ body {
 </nav>
 
 <!-- MENU BOTTOM SHEET -->
-<div id="modal-menu-sheet" class="modal-scroll is-hidden" style="z-index:60">
+<div id="modal-menu-sheet" class="modal-scroll is-hidden" style="z-index:10000">
   <div class="modal-card" style="margin-top:auto; border-radius:24px 24px 0 0; max-width:100%; border-bottom-left-radius:0; border-bottom-right-radius:0; padding-bottom:24px;">
     <div class="flex justify-between items-center mb-4">
       <h3 class="font-extrabold text-lg">☰ Menu Aplikasi</h3>
