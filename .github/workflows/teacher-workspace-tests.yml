@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'docs/index.html'
+      - 'docs/sw.js'
       - 'docs/app.js'
       - 'tests/teacher-workspace.test.js'
       - '.github/workflows/teacher-workspace-tests.yml'

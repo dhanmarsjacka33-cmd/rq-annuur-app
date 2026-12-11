@@ -445,6 +445,80 @@ body {
   }
 }
 
+
+/* Tata letak lintas layar: layar panjang tetap mengikuti gulir dokumen,
+   dan jarak bawah menjaga tombol terakhir tidak tertutup navigasi tetap. */
+html,
+body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: clip;
+}
+body {
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+.screen.active {
+  box-sizing: border-box;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible !important;
+  padding-bottom: max(120px, calc(100px + env(safe-area-inset-bottom))) !important;
+  scroll-margin-bottom: calc(120px + env(safe-area-inset-bottom));
+}
+.screen.active :is(input, select, textarea, button) {
+  scroll-margin-block: 12px;
+}
+
+/* Seluruh dialog harus tampil di atas navigasi bawah. Dialog panjang
+   mendapatkan gulir sendiri agar tombol akhir dan isian tetap terjangkau. */
+.modal-scroll {
+  z-index: 10050 !important;
+  box-sizing: border-box;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(8px, env(safe-area-inset-top)) 8px max(16px, env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.modal-scroll .modal-card {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(100vh - 24px) !important;
+  max-height: calc(100dvh - 24px) !important;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.modal-scroll .modal-card :is(input, select, textarea, button) {
+  max-width: 100%;
+  scroll-margin-block: 12px;
+}
+
+/* Perangkat dengan tinggi layar efektif rendah / zoom besar */
+@media (max-height: 560px) {
+  body {
+    padding-bottom: 96px;
+  }
+  .screen.active {
+    padding-bottom: max(136px, calc(112px + env(safe-area-inset-bottom))) !important;
+  }
+  .modal-scroll {
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .modal-scroll .modal-card {
+    max-height: calc(100vh - 16px) !important;
+    max-height: calc(100dvh - 16px) !important;
+  }
+}
+
 </style>
 </head>
 <body>
