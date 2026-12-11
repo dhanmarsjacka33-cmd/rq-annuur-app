@@ -1,5 +1,5 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.8-consistent-points';
+const CACHE = 'mutabaah-v2.9-save-performance';
 const ASSETS = [
   './',
   './index.html',
