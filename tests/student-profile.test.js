@@ -155,9 +155,9 @@ test('backend hanya mengirim metadata konteks Wali untuk student_id yang lolos f
 test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () => {
   assert.match(appSource, /window\.StudentProfileTools\s*\?\s*window\.StudentProfileTools\.normalizeName/);
   assert.ok(htmlSource.includes('id="student-profile-screen"'));
-  assert.ok(htmlSource.includes('<script src="student-profile.js"></script>'));
-  const profileScript = htmlSource.indexOf('<script src="student-profile.js"></script>');
-  const appScript = htmlSource.indexOf('<script src="app.js"></script>');
+  assert.ok(htmlSource.includes('<script defer src="student-profile.js"></script>'));
+  const profileScript = htmlSource.indexOf('<script defer src="student-profile.js"></script>');
+  const appScript = htmlSource.indexOf('<script defer src="app.js"></script>');
   assert.ok(profileScript >= 0 && appScript > profileScript);
   assert.match(appSource, /function loadStudentProfileData\(\)/);
   assert.match(appSource, /buildProfiles\(records, linkedNames, studentIdentityContexts\)/);
@@ -189,7 +189,7 @@ test('semua halaman memakai native document scrolling, bukan nested scroll conta
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.ok(serviceWorkerSource.includes("mutabaah-v2.6-responsive-modal-scroll"));
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.7-lazy-assets"));
   assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
   assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));

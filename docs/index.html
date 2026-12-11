@@ -7,11 +7,13 @@
 <title>Mutaba'ah RQ An-Nuur</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦉</text></svg>">
 <link rel="manifest" href="manifest.json">
-<script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.0/dist/confetti.browser.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<link rel="preconnect" href="https://cdn.tailwindcss.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script defer src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#0d5563;--mint:#06d6a0;--blue:#0f7fa1;--pink:#ef476f;--muted:#5a8c9a;--sunshine:#FFD166;--sky:#06AED5;--coral:#FF6B6B;--lime:#A8E06E;--lavender:#B794F6;--peach:#FFB085;--bg:#f3f8f9;--card:#ffffff;--frame:#fbfdfc;--text:#0d5563;--text-muted:#5a8c9a;--border:#dbeef0;--border-soft:#eef5f3}
@@ -1649,10 +1651,10 @@ body {
   </article>
 </template>
 
-<script src="api.js"></script>
-<script src="finance-integrity.js"></script>
-<script src="student-profile.js"></script>
-<script src="app.js"></script>
+<script defer src="api.js"></script>
+<script defer src="finance-integrity.js"></script>
+<script defer src="student-profile.js"></script>
+<script defer src="app.js"></script>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(reg) { return reg.update(); }).catch(function() {}); }); }</script>
 </body>
 </html>
