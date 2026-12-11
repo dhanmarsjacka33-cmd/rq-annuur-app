@@ -45,21 +45,21 @@ test('daftar absensi hanya mengambil master santri dan mengabaikan baris absensi
 });
 
 test('menu sheet berada di atas navigasi bawah dan tidak memotong pilihan pada viewport pendek', () => {
-  const menuOverlayStart = html.lastIndexOf('#modal-menu-sheet {');
-  const menuCardStart = html.lastIndexOf('#modal-menu-sheet .modal-card {');
-  const menuContentStart = html.lastIndexOf('#menu-sheet-content {');
-  assert.ok(menuOverlayStart >= 0, 'aturan lapisan menu ditemukan');
-  assert.ok(menuCardStart > menuOverlayStart, 'aturan ukuran kartu menu ditemukan');
-  assert.ok(menuContentStart > menuCardStart, 'aturan gulir isi menu ditemukan');
+  const menuCssStart = html.lastIndexOf('/* Menu overlay:');
+  assert.ok(menuCssStart >= 0, 'blok CSS menu overlay ditemukan');
+  const menuCss = html.slice(menuCssStart, html.indexOf('</style>', menuCssStart));
 
-  const overlayCss = html.slice(menuOverlayStart, menuCardStart);
-  const cardCss = html.slice(menuCardStart, menuContentStart);
-  const contentCss = html.slice(menuContentStart, html.indexOf('}', menuContentStart) + 1);
+  const overlayCss = menuCss.match(/#modal-menu-sheet\\s*\\{([^}]*)\\}/);
+  const cardCss = menuCss.match(/#modal-menu-sheet\\s+\\.modal-card\\s*\\{([^}]*)\\}/);
+  const contentCss = menuCss.match(/#menu-sheet-content\\s*\\{([^}]*)\\}/);
 
-  assert.match(overlayCss, /z-index:\s*10000\s*!important/);
-  assert.match(cardCss, /max-height:\s*calc\(100dvh\s*-\s*24px\)/);
-  assert.match(cardCss, /overflow:\s*hidden/);
-  assert.match(contentCss, /overflow-y:\s*auto/);
-  assert.match(contentCss, /max-height:\s*calc\(100dvh\s*-\s*136px\)/);
-  assert.match(contentCss, /grid-template-columns:\s*repeat\(auto-fit/);
+  assert.ok(overlayCss, 'aturan lapisan menu ditemukan');
+  assert.ok(cardCss, 'aturan batas tinggi kartu menu ditemukan');
+  assert.ok(contentCss, 'aturan area gulir isi menu ditemukan');
+  assert.match(overlayCss[1], /z-index:\\s*10000\\s*!important/);
+  assert.match(cardCss[1], /max-height:\\s*calc\\(100dvh\\s*-\\s*24px\\)/);
+  assert.match(cardCss[1], /overflow:\\s*hidden/);
+  assert.match(contentCss[1], /overflow-y:\\s*auto/);
+  assert.match(contentCss[1], /max-height:\\s*calc\\(100dvh\\s*-\\s*136px\\)/);
+  assert.match(contentCss[1], /grid-template-columns:\\s*repeat\\(auto-fit/);
 });
