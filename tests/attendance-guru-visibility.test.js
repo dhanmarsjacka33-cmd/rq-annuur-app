@@ -104,9 +104,11 @@ test('kalender dan penggajian memakai guru_id bila tersedia', () => {
   assert.match(backend, /const gId = String\(payload\.guru_id \|\| ''\)/);
 });
 
-test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {
-  assert.match(frontend, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
-  assert.match(frontend, /attendanceDateKey\(a\.date\) === dateStr/);
+test('detail kalender menggunakan kunci nama, guru_id, dan tanggal yang dinormalisasi', () => {
+  const detail = section(frontend, 'window.showKalenderDetail = function(dateStr)', 'window.closeKalenderDetail');
+  assert.match(detail, /if \(attendanceDateKey\(a\.date\) !== dateStr\) return false/);
+  assert.match(detail, /if \(guruIdFilter && rowGuruId\) return rowGuruId === guruIdFilter/);
+  assert.match(detail, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
 });
 
 test('kalender frontend mencocokkan guru dan tanggal secara ternormalisasi', () => {
