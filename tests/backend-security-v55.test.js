@@ -375,3 +375,139 @@ test('tombol muat ulang absensi menunjukkan jumlah siswa yang benar-benar termua
   assert.match(appSource, /0 siswa ditemukan untuk/);
   assert.match(appSource, /Daftar terbaru: ' \+ jumlah \+ ' siswa/);
 });
+
+
+test('batch Poin does not read seluruh sheet Data; server-confirmed ID tetap dikembalikan', () => {
+  const context = createIntegratedContext();
+  const headers = [
+    'child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number',
+    'ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat',
+    'attendance_type','attendance_status','subject','points','points_note','points_rule_name',
+    'points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id'
+  ];
+  const written = [];
+  let fullDataReads = 0;
+  const sheet = {
+    getLastColumn() { return headers.length; },
+    getLastRow() { return 1 + written.length; },
+    getRange(row, col, numRows, numCols) {
+      return {
+        getValues() { return [headers.slice(col - 1, col - 1 + numCols)]; },
+        setValues(values) { written.push(...values); }
+      };
+    },
+    getDataRange() {
+      fullDataReads++;
+      throw new Error('Batch Poin tidak boleh membaca seluruh sheet Data.');
+    }
+  };
+  context.SpreadsheetApp = {
+    openByUrl() { return { getSheetByName(name) { return name === 'Data' ? sheet : null; } }; }
+  };
+  context.validateRecord = () => [];
+  const result = context.saveBatchData('Data', [{
+    child_name: 'Alya', unit: 'TPQ', kelas: 'A', type: 'Poin',
+    date: '2026-12-11T10:00:00+07:00', points: 5,
+    student_id: 'STU-ALYA', record_id: ''
+  }]);
+  assert.equal(result.sukses, true);
+  assert.equal(result.saved, 1);
+  assert.equal(result.results[0].student_id, 'STU-ALYA');
+  assert.equal(result.results[0].record_id, written[0][headers.indexOf('record_id')]);
+  assert.equal(fullDataReads, 0);
+  assert.equal(written.length, 1);
+});
+
+test('batch Absensi tetap membaca data dan menolak absen ganda dengan status tersimpan', () => {
+  const context = createIntegratedContext();
+  const headers = [
+    'child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number',
+    'ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat',
+    'attendance_type','attendance_status','subject','points','points_note','points_rule_name',
+    'points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id'
+  ];
+  const existing = headers.map(header => ({
+    child_name: 'Alya',
+    unit: 'TPQ',
+    kelas: 'A',
+    type: 'Absensi',
+    date: '2026-12-11T07:00:00+07:00',
+    attendance_status: 'Hadir',
+    record_id: 'ABS-OLD',
+    student_id: 'STU-ALYA'
+  })[header] || '');
+  let fullDataReads = 0;
+  let writes = 0;
+  const sheet = {
+    getLastColumn() { return headers.length; },
+    getLastRow() { return 2; },
+    getRange(row, col, numRows, numCols) {
+      return {
+        getValues() { return [headers.slice(col - 1, col - 1 + numCols)]; },
+        setValues() { writes++; }
+      };
+    },
+    getDataRange() {
+      fullDataReads++;
+      return { getValues() { return [headers, existing]; } };
+    }
+  };
+  context.SpreadsheetApp = {
+    openByUrl() { return { getSheetByName(name) { return name === 'Data' ? sheet : null; } }; }
+  };
+  context.validateRecord = () => [];
+  const result = context.saveBatchData('Data', [{
+    child_name: 'Alya', unit: 'TPQ', kelas: 'A', type: 'Absensi',
+    date: '2026-12-11T08:00:00+07:00', attendance_status: 'Hadir',
+    student_id: 'STU-ALYA'
+  }]);
+  assert.equal(result.sukses, true);
+  assert.equal(result.saved, 0);
+  assert.equal(result.results[0].error, 'DUPLIKAT_ABSENSI');
+  assert.match(result.results[0].message, /status: Hadir/);
+  assert.equal(fullDataReads, 1);
+  assert.equal(writes, 0);
+});
+
+test('penyimpanan umum hanya menyiapkan sheet tujuan, bukan menginisialisasi seluruh workbook', () => {
+  const context = createIntegratedContext();
+  const headers = [
+    'child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number',
+    'ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat',
+    'attendance_type','attendance_status','subject','points','points_note','points_rule_name',
+    'points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id'
+  ];
+  let appended = null;
+  const sheet = {
+    getLastColumn() { return headers.length; },
+    getRange(row, col, numRows, numCols) {
+      return {
+        getValues() { return [headers.slice(col - 1, col - 1 + numCols)]; }
+      };
+    },
+    appendRow(row) { appended = row; }
+  };
+  context.checkAndInitSheets = () => { throw new Error('Inisialisasi workbook penuh tidak boleh dipanggil dari penyimpanan.'); };
+  context.SpreadsheetApp = {
+    openByUrl() { return { getSheetByName(name) { return name === 'Data' ? sheet : null; } }; }
+  };
+  context.validateRecord = () => [];
+  const savedId = context.saveSheetData('Data', {
+    child_name: 'Alya', unit: 'TPQ', kelas: 'A', type: 'Setoran Hafalan',
+    date: '2026-12-11T10:00:00+07:00', student_id: 'STU-ALYA'
+  });
+  assert.ok(String(savedId).startsWith('ID_'));
+  assert.ok(appended);
+  assert.equal(appended[headers.indexOf('student_id')], 'STU-ALYA');
+});
+
+test('lookup identitas hanya membaca MasterGuru bila record tidak memerlukan lookup santri', () => {
+  const context = createIntegratedContext();
+  const readSheets = [];
+  context.identityReadRowsV56 = function(ss, sheetName) {
+    readSheets.push(sheetName);
+    return [];
+  };
+  context.identityBuildLookupMapsV56({}, { students: false, teachers: true });
+  assert.deepEqual(readSheets, ['MasterGuru']);
+});
