@@ -13,32 +13,6 @@ function getSheetUrl() {
 const SHEET_URL = getSheetUrl();
 const SESSION_TTL = 30 * 24 * 60 * 60; // 30 hari tanpa aktivitas
 
-function createSession(username, role) {
-  const token = Utilities.getUuid();
-  PropertiesService.getScriptProperties().setProperty('sess_' + token, JSON.stringify({
-    username: username, role: role, created: Date.now()
-  }));
-  return token;
-}
-
-function validateSession(token) {
-  if (!token) return null;
-  const raw = PropertiesService.getScriptProperties().getProperty('sess_' + token);
-  if (!raw) return null;
-  return JSON.parse(raw);
-}
-
-function destroySession(token) {
-  if (token) PropertiesService.getScriptProperties().deleteProperty('sess_' + token);
-}
-
-function hashPassword(pwd) {
-  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pwd)
-    .map(function(b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); })
-    .join('');
-}
-
-
 // Normalisasi nama santri agar pencocokan backend konsisten dengan frontend.
 // Tidak mengubah nama asli yang tersimpan di Google Sheets.
 function normalizeStudentName(value) {
@@ -2055,71 +2029,6 @@ function doOptions(e) {
 }
 
 
-function handleRequest(e) {
-  try {
-    let p = {};
-    if (e && e.postData && e.postData.contents) p = JSON.parse(e.postData.contents);
-    else if (e && e.parameter) p = e.parameter;
-
-    const action = p.action;
-    let result;
-
-    const PUBLIC_ACTIONS = ['login', 'ping'];
-    if (PUBLIC_ACTIONS.indexOf(action) === -1) {
-      const sess = validateSession(p.token);
-      if (!sess) {
-        return ContentService.createTextOutput(JSON.stringify({
-          error: 'SESSION_INVALID', message: 'Sesi tidak valid atau kedaluwarsa. Silakan login ulang.'
-        })).setMimeType(ContentService.MimeType.JSON);
-      }
-    }
-
-    switch (action) {
-      case 'login': result = prosesLogin(p.username, p.password); break;
-      case 'logout': destroySession(p.token); result = { sukses: true }; break;
-      case 'getAllAppState': result = getAllAppState(p); break;
-      case 'saveSheetData': result = saveSheetData(p.sheetName, p.record); break;
-      case 'saveBatch': result = saveBatchData(p.sheetName, p.records); break;
-      case 'updateSheetData': result = updateSheetData(p.sheetName, p.record); break;
-      case 'deleteSheetData': result = deleteSheetData(p.sheetName, p.record); break;
-      case 'uploadFoto': result = uploadFoto(p); break;
-      case 'logAktivitas': result = logAktivitas(p); break;
-      case 'simpanAbsenGuru': result = simpanAbsenGuru(p); break;
-      case 'updateAbsenGuru': result = updateAbsenGuru(p); break;
-      case 'getKalenderGuru': result = getKalenderGuru(p); break;
-      case 'getRekapGaji': result = getRekapGaji(p); break;
-      case 'getAuditKeuangan': result = getAuditKeuangan(p); break;
-      case 'ping': result = { ok: true, time: new Date().toISOString() }; break;
-      default: result = { error: 'Unknown action: ' + action };
-    }
-
-    return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ error: err.toString(), stack: err.stack })).setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-function validateRecord(sheetName, record) {
-  const errors = [];
-  if (record.nominal !== undefined && record.nominal !== '') {
-    const n = parseFloat(record.nominal);
-    if (isNaN(n)) errors.push('Nominal harus angka');
-    else if (n < 0) errors.push('Nominal tidak boleh negatif');
-    else if (n > 1000000000) errors.push('Nominal tidak wajar (>1 miliar)');
-  }
-  if (record.date) {
-    const d = new Date(record.date);
-    const limit = new Date();
-    limit.setDate(limit.getDate() + 1);
-    if (d > limit) errors.push('Tanggal tidak boleh masa depan');
-  }
-  if (record.points !== undefined && record.points !== '') {
-    const p = parseFloat(record.points);
-    if (!isNaN(p) && (p < -1000 || p > 1000)) errors.push('Poin di luar range wajar');
-  }
-  return errors;
-}
-
 function writeAudit(user, aksi, sheetName, recordId, dataLama, dataBaru) {
   try {
     const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -2151,18 +2060,6 @@ function getAuditKeuangan(payload) {
 // ============================================================
 // OPERASI APLIKASI: LOGIN, ABSENSI, KEUANGAN, DAN DATA
 // ============================================================
-function prosesLogin(username, password) {
-  checkAndInitSheets();
-  const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const data = ss.getSheetByName('Akun').getDataRange().getValues();
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0].toString().trim() === username.toString().trim() && data[i][1].toString() === password.toString()) {
-      return { sukses: true, username: data[i][0], role: data[i][2], nama_terkait: data[i][3] || "", token: createSession(data[i][0], data[i][2]) };
-    }
-  }
-  return { sukses: false, pesan: "Username atau password salah!" };
-}
-
 function simpanAbsenGuru(payload) {
   checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
@@ -2852,38 +2749,6 @@ function logAktivitas(payload) {
     return { ok: false };
   }
 }
-function cleanupDuplikatAbsenGuru() {
-  const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const sheet = ss.getSheetByName('AbsensiGuru');
-  const data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return 'Tidak ada data';
-  const headers = data[0];
-  const iDate = headers.indexOf('date');
-  const iGuru = headers.indexOf('guru');
-  const iSesi = headers.indexOf('sesi');
-  const iRecId = headers.indexOf('record_id');
-
-  const seen = {};
-  const rowsToDelete = [];
-
-  for (let i = 1; i < data.length; i++) {
-    const rawDate = data[i][iDate];
-    const dateStr = (rawDate instanceof Date) ? rawDate.toISOString().split('T')[0] : rawDate.toString().split('T')[0];
-    const guru = (data[i][iGuru] || '').toString().toLowerCase().trim();
-    const sesi = (data[i][iSesi] || '').toString().trim();
-    const key = dateStr + '|' + guru + '|' + sesi;
-    if (seen[key]) {
-      rowsToDelete.push(i + 1);
-    } else {
-      seen[key] = data[i][iRecId];
-    }
-  }
-
-  rowsToDelete.sort(function(a, b) { return b - a; });
-  rowsToDelete.forEach(function(rowNum) { sheet.deleteRow(rowNum); });
-  return 'Dihapus ' + rowsToDelete.length + ' baris duplikat dari AbsensiGuru';
-}
-
 /* ==========================================================
    SECURITY LAYER v5.5 — DIGABUNG DARI backend/SecurityLayerV55.gs
    Tidak perlu membuat file SecurityLayerV55.gs terpisah.
