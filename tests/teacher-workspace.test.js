@@ -43,3 +43,23 @@ test('daftar absensi hanya mengambil master santri dan mengabaikan baris absensi
   assert.ok(list.includes("String(r.unit || '').trim()"));
   assert.ok(list.includes("String(r.kelas || '').trim()"));
 });
+
+test('menu sheet berada di atas navigasi bawah dan tidak memotong pilihan pada viewport pendek', () => {
+  const menuOverlayStart = html.lastIndexOf('#modal-menu-sheet {');
+  const menuCardStart = html.lastIndexOf('#modal-menu-sheet .modal-card {');
+  const menuContentStart = html.lastIndexOf('#menu-sheet-content {');
+  assert.ok(menuOverlayStart >= 0, 'aturan lapisan menu ditemukan');
+  assert.ok(menuCardStart > menuOverlayStart, 'aturan ukuran kartu menu ditemukan');
+  assert.ok(menuContentStart > menuCardStart, 'aturan gulir isi menu ditemukan');
+
+  const overlayCss = html.slice(menuOverlayStart, menuCardStart);
+  const cardCss = html.slice(menuCardStart, menuContentStart);
+  const contentCss = html.slice(menuContentStart, html.indexOf('}', menuContentStart) + 1);
+
+  assert.match(overlayCss, /z-index:\s*10000\s*!important/);
+  assert.match(cardCss, /max-height:\s*calc\(100dvh\s*-\s*24px\)/);
+  assert.match(cardCss, /overflow:\s*hidden/);
+  assert.match(contentCss, /overflow-y:\s*auto/);
+  assert.match(contentCss, /max-height:\s*calc\(100dvh\s*-\s*136px\)/);
+  assert.match(contentCss, /grid-template-columns:\s*repeat\(auto-fit/);
+});
