@@ -192,6 +192,14 @@
     });
   }
 
+  function sumPoints(profile, rows) {
+    return selectRows(profile, rows, false).reduce(function (total, row) {
+      return row && row.type === 'Poin'
+        ? total + (Number(row.points) || 0)
+        : total;
+    }, 0);
+  }
+
   // Riwayat transaksi tanpa student_id tetap ditampilkan sebagai kandidat lama.
   // Catatan ini tidak dianggap tertaut dan tidak boleh masuk hitungan otomatis.
   function selectUnlinkedRows(profile, rows) {
@@ -232,6 +240,7 @@
     buildProfiles: buildProfiles,
     matchesProfile: matchesProfile,
     selectRows: selectRows,
+    sumPoints: sumPoints,
     selectUnlinkedRows: selectUnlinkedRows
   };
 });

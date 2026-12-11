@@ -5,7 +5,7 @@ const serviceWorkerSource = fs.readFileSync('docs/sw.js', 'utf8');
 const backendSource = fs.readFileSync('backend/Code.gs', 'utf8');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildProfiles, selectRows, selectUnlinkedRows, normalizeName } = require('../docs/student-profile.js');
+const { buildProfiles, selectRows, selectUnlinkedRows, normalizeName, sumPoints } = require('../docs/student-profile.js');
 
 test('normalisasi nama menangani tanda baca, aksen, dan awalan M.', () => {
   assert.equal(normalizeName('M. Fúlan'), 'muhammad fulan');
@@ -178,6 +178,52 @@ test('halaman profil benar-benar dimuat dan terhubung dari menu produksi', () =>
 
 
 
+
+test('Poin Cepat dan Profil Santri menghitung poin dari transaksi yang tertaut ke student_id yang sama', () => {
+  const [profile] = buildProfiles([
+    { child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', type: '', student_id: 'SID_1' },
+    { child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', type: '', student_id: 'SID_1' }
+  ], null, { SID_1: ['tpq|a', 'tkq|b'] });
+
+  const rows = [
+    { child_name: 'Septian Sugiharto', unit: 'TPQ', kelas: 'A', type: 'Poin', points: 5, student_id: 'SID_1' },
+    { child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', type: 'Poin', points: 3, student_id: 'SID_1' },
+    { child_name: 'Septian Sugiharto', unit: 'RTQ', kelas: 'A', type: 'Poin', points: 100, student_id: 'SID_2' },
+    { child_name: 'Septian Sugiharto', unit: 'TKQ', kelas: 'B', type: 'Poin', points: 20, student_id: '' }
+  ];
+
+  assert.equal(profile.multiContext, true);
+  assert.equal(sumPoints(profile, rows), 8);
+});
+
+test('poin tanpa student_id hanya masuk total untuk profil tunggal yang tidak ambigu', () => {
+  const [profile] = buildProfiles([
+    { child_name: 'Bima Hasan', unit: 'TPQ', kelas: 'C', type: '' }
+  ]);
+  const rows = [
+    { child_name: 'Bima Hasan', unit: 'TPQ', kelas: 'C', type: 'Poin', points: 7 },
+    { child_name: 'Bima Hasan', unit: 'TKQ', kelas: 'B', type: 'Poin', points: 50 }
+  ];
+  assert.equal(sumPoints(profile, rows), 7);
+});
+
+test('Poin Cepat dan Profil Santri memakai reducer dan cakupan riwayat yang sama', () => {
+  const quickStart = appSource.indexOf('function renderQpMuridBtn(name)');
+  const quickEnd = appSource.indexOf('function toggleQpMurid(name)', quickStart);
+  const profileStart = appSource.indexOf('function renderStudentProfileDetail()');
+  const profileEnd = appSource.indexOf('window.openStudentProfile = function()', profileStart);
+  const quickSource = appSource.slice(quickStart, quickEnd);
+  const profileSource = appSource.slice(profileStart, profileEnd);
+
+  assert.match(quickSource, /StudentProfileTools\.sumPoints\(qpProfile, records\)/);
+  assert.doesNotMatch(quickSource, /computeStatsForChild\(name\)\.poin/);
+  assert.match(profileSource, /StudentProfileTools\.sumPoints\(profile, records\)/);
+  assert.match(appSource, /function ensureCompletePointHistory\(forceReload\)/);
+  assert.match(appSource, /fetchAll:\s*true/);
+  assert.match(appSource, /await ensureCompletePointHistory\(false\)/);
+  assert.match(appSource, /pointHistoryComplete = !!fetchAll/);
+});
+
 test('semua halaman memakai native document scrolling, bukan nested scroll containers', () => {
   assert.ok(htmlSource.includes('html{min-height:100%;overflow-x:clip'));
   assert.ok(htmlSource.includes('body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip'));
@@ -189,7 +235,7 @@ test('semua halaman memakai native document scrolling, bukan nested scroll conta
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.ok(serviceWorkerSource.includes("mutabaah-v2.7-lazy-assets"));
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.8-consistent-points"));
   assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
   assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));

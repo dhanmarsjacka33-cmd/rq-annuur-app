@@ -95,5 +95,5 @@ test('halaman panjang tetap dapat digulir dan memberi ruang di bawah tombol tera
 });
 
 test('service worker mengganti cache agar perbaikan tampilan tidak tertahan cache lama', () => {
-  assert.match(sw, /mutabaah-v2.7-lazy-assets/);
+  assert.match(sw, /mutabaah-v2.8-consistent-points/);
 });
