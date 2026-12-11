@@ -4944,8 +4944,9 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
         var exactNames = [];
         var ids = [];
         rows.forEach(function(row) {
-          var rawName = String(row.child_name === null || row.child_name === undefined ? '' : row.child_name);
-          if (rawName && exactNames.indexOf(rawName) === -1) exactNames.push(rawName);
+          var rawName = String(row.child_name === null || row.child_name === undefined ? '' : row.child_name).trim();
+          var comparableName = rawName.toLowerCase();
+          if (comparableName && exactNames.indexOf(comparableName) === -1) exactNames.push(comparableName);
           var id = clean(row.student_id);
           if (id && ids.indexOf(id) === -1) ids.push(id);
         });
