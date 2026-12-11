@@ -43,3 +43,23 @@ test('daftar absensi hanya mengambil master santri dan mengabaikan baris absensi
   assert.ok(list.includes("String(r.unit || '').trim()"));
   assert.ok(list.includes("String(r.kelas || '').trim()"));
 });
+
+test('menu sheet berada di atas navigasi bawah dan tidak memotong pilihan pada viewport pendek', () => {
+  const menuCssStart = html.lastIndexOf('/* Menu overlay:');
+  assert.ok(menuCssStart >= 0, 'blok CSS menu overlay ditemukan');
+  const menuCss = html.slice(menuCssStart, html.indexOf('</style>', menuCssStart));
+
+  const overlayCss = menuCss.match(/#modal-menu-sheet\s*\{([^}]*)\}/);
+  const cardCss = menuCss.match(/#modal-menu-sheet\s+\.modal-card\s*\{([^}]*)\}/);
+  const contentCss = menuCss.match(/#menu-sheet-content\s*\{([^}]*)\}/);
+
+  assert.ok(overlayCss, 'aturan lapisan menu ditemukan');
+  assert.ok(cardCss, 'aturan batas tinggi kartu menu ditemukan');
+  assert.ok(contentCss, 'aturan area gulir isi menu ditemukan');
+  assert.match(overlayCss[1], /z-index:\s*10000\s*!important/);
+  assert.match(cardCss[1], /max-height:\s*calc\(100dvh\s*-\s*24px\)/);
+  assert.match(cardCss[1], /overflow:\s*hidden/);
+  assert.match(contentCss[1], /overflow-y:\s*auto/);
+  assert.match(contentCss[1], /max-height:\s*calc\(100dvh\s*-\s*136px\)/);
+  assert.match(contentCss[1], /grid-template-columns:\s*repeat\(auto-fit/);
+});
