@@ -2004,43 +2004,7 @@ function checkAndInitSheets() {
   initSheet(ss, 'FotoSantri', ['record_id','child_name','drive_id','url','uploaded_at','student_id']);
   initSheet(ss, 'Pencapaian', ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan','student_id']);
   initSheet(ss, 'LogAktivitas', ['record_id','timestamp','user','aksi','sheet','detail']);
-  initSheet(ss, 'AbsensiGuru', [
-    'record_id',
-    'date',
-    'guru',
-    'guru_id',
-    'sesi',
-    'posisi_1_peran',
-    'posisi_1_kelas',
-    'posisi_1_tarif',
-    'posisi_1_murid',
-    'posisi_2_peran',
-    'posisi_2_kelas',
-    'posisi_2_tarif',
-    'posisi_2_murid',
-    'posisi_3_peran',
-    'posisi_3_kelas',
-    'posisi_3_tarif',
-    'posisi_3_murid',
-    'posisi_4_peran',
-    'posisi_4_kelas',
-    'posisi_4_tarif',
-    'posisi_4_murid',
-    'pengganti_untuk',
-    'pengganti_peran',
-    'pengganti_kelas',
-    'pengganti_tarif',
-    'pengganti_2_untuk',
-    'pengganti_2_peran',
-    'pengganti_2_kelas',
-    'pengganti_2_tarif',
-    'total_fee',
-    'latitude',
-    'longitude',
-    'status_geofence',
-    'input_by',
-    'catatan'
-  ]);
+  initSheet(ss, 'AbsensiGuru', ['record_id','date','guru','guru_id','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']);
   initSheet(ss, 'AuditKeuangan', ['record_id','timestamp','user','aksi','sheet','record_id_target','data_lama','data_baru']);
   initSheet(ss, 'MasterSantri', ['student_id','nama','unit','kelas','status','contexts_json','created_at','updated_at']);
   initSheet(ss, 'MasterGuru', ['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at']);
