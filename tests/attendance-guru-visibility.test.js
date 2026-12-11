@@ -40,13 +40,33 @@ test('data AbsensiGuru mengirim tanggal lokal Sheet ke frontend', () => {
   assert.match(reader, /Utilities\.formatDate\(v, ss\.getSpreadsheetTimeZone\(\) \|\| 'Asia\/Jakarta', 'yyyy-MM-dd'\)/);
 });
 
-test('kalender hanya menawarkan guru yang masih aktif pada master santri', () => {
-  assert.match(frontend, /function getUniqueActiveGurus\(\)/);
-  const activeList = section(frontend, 'function getUniqueActiveGurus()', 'function formatMonthYear');
-  assert.match(activeList, /String\(r\.type \|\| ''\)\.trim\(\) !== ''/);
-  assert.match(activeList, /if \(!r\.child_name \|\| !r\.unit \|\| !r\.kelas \|\| !r\.guru\) return/);
-  assert.match(activeList, /attendanceTeacherLabel\(r\.guru\)/);
-  assert.match(frontend, /const guruList = getUniqueActiveGurus\(\)/);
+test('dropdown kalender menggabungkan guru aktif dan guru pada riwayat absensi', () => {
+  assert.match(frontend, /function getUniqueAbsensiGurus\(\)/);
+  const roster = section(frontend, 'function getUniqueAbsensiGurus()', 'function attendanceDateKey');
+  assert.match(roster, /records\.map/);
+  assert.match(roster, /concat\(recordsAbsensiGuru\.map/);
+  const calendar = section(frontend, 'function initKalenderGuru()', 'function renderKalenderGuru()');
+  assert.match(calendar, /const guruList = getUniqueAbsensiGurus\(\)/);
+});
+
+test('detail kalender memfilter guru dengan guru_id saat ID tersedia', () => {
+  const detail = section(frontend, 'window.showKalenderDetail = function(dateStr)', 'window.closeKalenderDetail');
+  assert.match(detail, /const guruIdFilter = String\(kalenderState\.guruId \|\| ''\)\.trim\(\)/);
+  assert.match(detail, /if \(guruIdFilter && rowGuruId\) return rowGuruId === guruIdFilter/);
+});
+
+test('status sesi mengakui absensi berdasarkan guru_id dan nama ternormalisasi', () => {
+  const key = section(frontend, 'function attendanceTeacherKey(value)', 'function attendanceTeacherLabel(value)');
+  const matcher = section(frontend, 'function isActiveTeacherAttendance(record, user)', 'function renderGuruSesiStatus()');
+  const matches = new Function(key + '\n' + matcher + '\nreturn isActiveTeacherAttendance;')();
+  assert.equal(matches({ guru_id: 'G-001', guru: 'Nama Berbeda' }, { guru_id: 'G-001', nama_terkait: 'Guru A' }), true);
+  assert.equal(matches({ guru_id: 'G-002', guru: 'Guru A' }, { guru_id: 'G-001', nama_terkait: 'Guru A' }), false);
+  assert.equal(matches({ guru: 'Ustadzah Sifa Fauziah Dwi Dara, S.Si' }, { nama_terkait: 'Sifa Fauziah, S.Kim' }), true);
+  assert.equal(matches({}, { username: 'akun-guru' }), false);
+
+  const status = section(frontend, 'function renderGuruSesiStatus()', 'function renderGuruRekapMinggu()');
+  assert.match(status, /isActiveTeacherAttendance\(a, activeUser\)/);
+  assert.match(status, /attendanceDateKey\(a\.date\) === today/);
 });
 
 test('penggajian tetap menyediakan nama dari riwayat absensi, termasuk guru nonaktif', () => {
@@ -84,9 +104,11 @@ test('kalender dan penggajian memakai guru_id bila tersedia', () => {
   assert.match(backend, /const gId = String\(payload\.guru_id \|\| ''\)/);
 });
 
-test('detail kalender menggunakan kunci nama dan tanggal yang dinormalisasi', () => {
-  assert.match(frontend, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
-  assert.match(frontend, /attendanceDateKey\(a\.date\) === dateStr/);
+test('detail kalender menggunakan kunci nama, guru_id, dan tanggal yang dinormalisasi', () => {
+  const detail = section(frontend, 'window.showKalenderDetail = function(dateStr)', 'window.closeKalenderDetail');
+  assert.match(detail, /if \(attendanceDateKey\(a\.date\) !== dateStr\) return false/);
+  assert.match(detail, /if \(guruIdFilter && rowGuruId\) return rowGuruId === guruIdFilter/);
+  assert.match(detail, /attendanceTeacherKey\(a\.guru\) === attendanceTeacherKey\(guruFilter\)/);
 });
 
 test('kalender frontend mencocokkan guru dan tanggal secara ternormalisasi', () => {
