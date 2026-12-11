@@ -4609,10 +4609,16 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     var namesByContext = Object.create(null);
     function addName(context, value) {
       if (!context) return;
-      var rawName = value === null || value === undefined ? '' : String(value);
-      if (!rawName.trim()) return;
+      var rawName = value === null || value === undefined ? '' : String(value).trim();
+      if (!rawName) return;
       if (!namesByContext[context]) namesByContext[context] = Object.create(null);
-      namesByContext[context][rawName] = true;
+      // Kapitalisasi bukan perbedaan identitas. Tanda baca, ejaan, dan urutan
+      // kata tetap dipertahankan sehingga variasi nama tidak digabung otomatis.
+      var comparisonKey = rawName.toLowerCase();
+      if (!namesByContext[context][comparisonKey]) namesByContext[context][comparisonKey] = [];
+      if (namesByContext[context][comparisonKey].indexOf(rawName) === -1) {
+        namesByContext[context][comparisonKey].push(rawName);
+      }
     }
     group.Data.concat(group.KeuanganSantri).forEach(function(row) {
       addName(contextKey(row.unit, row.kelas), row.child_name);
@@ -4621,15 +4627,22 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
       addName(contextKey(row.unit, row.kelas), row.nama);
     });
     var detail = contexts.map(function(context) {
+      var byName = namesByContext[context] || Object.create(null);
       return {
         konteks: context,
-        nama: Object.keys(namesByContext[context] || {}).sort()
+        nama: Object.keys(byName).sort().map(function(key) {
+          return byName[key].slice().sort()[0];
+        }),
+        namaPembanding: Object.keys(byName).sort()
       };
     });
     var isExactMatch = contexts.length > 1 &&
-      detail.every(function(item) { return item.nama.length === 1; }) &&
-      detail.every(function(item) { return item.nama[0] === detail[0].nama[0]; });
-    return { cocokPersis: isExactMatch, namaPerKonteks: detail };
+      detail.every(function(item) { return item.namaPembanding.length === 1; }) &&
+      detail.every(function(item) { return item.namaPembanding[0] === detail[0].namaPembanding[0]; });
+    var report = detail.map(function(item) {
+      return { konteks: item.konteks, nama: item.nama };
+    });
+    return { cocokPersis: isExactMatch, namaPerKonteks: report };
   }
 
   function readSheet(sheetName) {
