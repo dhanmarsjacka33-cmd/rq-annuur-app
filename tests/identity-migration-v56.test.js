@@ -410,3 +410,63 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
   assert.equal(data[1][8], '');
   assert.equal(master.length, 1);
 });
+
+
+test('dua baris master Arthiara yang telah dikonfirmasi dapat memakai satu student_id tanpa melonggarkan kelompok lain', () => {
+  const dataHeaders = ['record_id', 'date', 'unit', 'kelas', 'child_name', 'type', 'attendance_type', 'attendance_status', 'student_id'];
+  const data = [dataHeaders,
+    ['ID_1791364705442_4552', '2026-11-01', 'TPQ', 'C', 'Arthiara Nadeera Aura Rizky', '', '', '', ''],
+    ['ID_1796724384770_4328', '2026-11-01', 'TPQ', 'C', 'Arthiara Nadeera Aura Rizky', '', '', '', ''],
+    ['ATT-ARTHIARA-1', '2026-11-02', 'TPQ', 'C', 'Arthiara Nadeera Aura Rizky', 'Absensi', 'murid', 'Hadir', ''],
+    ['NADIA-M1', '2026-11-01', 'TPQ', 'C', 'Nadia Putri', '', '', '', ''],
+    ['NADIA-M2', '2026-11-01', 'TPQ', 'C', 'Nadia Putri', '', '', '', '']
+  ];
+  const finance = [['record_id', 'child_name', 'unit', 'kelas', 'student_id']];
+  const master = [['student_id', 'nama', 'unit', 'kelas', 'status', 'contexts_json', 'created_at', 'updated_at']];
+  const media = [['record_id', 'child_name', 'student_id']];
+  function makeSheet(rows) {
+    return { getDataRange() { return { getValues() { return rows.map(row => row.slice()); } }; } };
+  }
+  const ss = {
+    getSheetByName(name) {
+      const rows = { Data: data, KeuanganSantri: finance, MasterSantri: master, FotoSantri: media, Pencapaian: media }[name];
+      return rows ? makeSheet(rows) : null;
+    }
+  };
+  const planCode = section(backend, 'function identityKnownAnomalyRowsV59()', 'function previewPembuatanIdSantriV59(');
+  const buildPlan = new Function(
+    'identityNormalizeStudentKeyV56',
+    'identityConfirmedContextsV58',
+    planCode + '; return identityBuildPembuatanIdSantriPlanV59;'
+  )(normalizeName, () => ({}));
+
+  const plan = buildPlan(ss);
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.eligible.map(item => item.key), ['arthiara nadeera aura rizky']);
+  const arthiara = plan.eligible[0];
+  assert.equal(arthiara.masterAction, 'BUAT_MASTER_SANTRI');
+  assert.deepEqual(arthiara.dataRowNumbers, [2, 3, 4]);
+  assert.equal(arthiara.dataRowsToUpdate, 3);
+  assert.equal(arthiara.financeRowsToUpdate, 0);
+  assert.ok(plan.skippedGroups.some(item =>
+    item.nama === 'Nadia Putri' &&
+    item.alasan === 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS'
+  ));
+  assert.equal(data.slice(1).every(row => row[8] === ''), true);
+  assert.equal(master.length, 1);
+
+  // Bila salah satu record_id berubah, pengecualian khusus otomatis tertutup.
+  const changedData = data.map(row => row.slice());
+  changedData[1][0] = 'RECORD_ID_BERUBAH';
+  const changedSs = {
+    getSheetByName(name) {
+      const rows = { Data: changedData, KeuanganSantri: finance, MasterSantri: master, FotoSantri: media, Pencapaian: media }[name];
+      return rows ? makeSheet(rows) : null;
+    }
+  };
+  const changedPlan = buildPlan(changedSs);
+  assert.ok(changedPlan.skippedGroups.some(item =>
+    item.nama === 'Arthiara Nadeera Aura Rizky' &&
+    item.alasan === 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS'
+  ));
+});
