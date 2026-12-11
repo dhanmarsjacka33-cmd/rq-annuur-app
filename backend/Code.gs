@@ -3673,8 +3673,11 @@ function identityConfirmedContextsV58() {
   return {
     'abyan reyno safaraz': ['paudqu|b', 'tkq|b'],
     'adhinata prasetya azhari': ['paudqu|b', 'tkq|b'],
+    'adhitama prasetya azhari': ['paudqu|b', 'tkq|b'],
     'alesha mehrunisa wasifa': ['paudqu|a', 'tkq|a'],
     'al hazyf yusuf firdaus': ['tpq|b'],
+    'ali al uraidhy': ['bimbel|calistung', 'paudqu|b', 'tkq|b'],
+    'arthiara nadeera aura rizky': ['tpq|c'],
     'muhammad abidzar al ghifari': ['paudqu|a', 'tkq|a'],
     'adiba sabrina ghania': ['bimbel|calistung', 'tpq|a'],
     'septian sugiharto': ['tpq|a', 'tkq|b']
@@ -4599,6 +4602,36 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     return u && c ? u + '|' + c : '';
   }
 
+  // Nama lintas konteks hanya otomatis disatukan bila teks nama yang tersimpan
+  // sama persis pada setiap konteks. Tidak ada fuzzy matching, alias perkiraan,
+  // pengubahan urutan kata, atau penyamaan perbedaan ejaan/kapitalisasi.
+  function exactNameEvidenceAcrossContexts(group, contexts) {
+    var namesByContext = Object.create(null);
+    function addName(context, value) {
+      if (!context) return;
+      var rawName = value === null || value === undefined ? '' : String(value);
+      if (!rawName.trim()) return;
+      if (!namesByContext[context]) namesByContext[context] = Object.create(null);
+      namesByContext[context][rawName] = true;
+    }
+    group.Data.concat(group.KeuanganSantri).forEach(function(row) {
+      addName(contextKey(row.unit, row.kelas), row.child_name);
+    });
+    group.MasterSantri.forEach(function(row) {
+      addName(contextKey(row.unit, row.kelas), row.nama);
+    });
+    var detail = contexts.map(function(context) {
+      return {
+        konteks: context,
+        nama: Object.keys(namesByContext[context] || {}).sort()
+      };
+    });
+    var isExactMatch = contexts.length > 1 &&
+      detail.every(function(item) { return item.nama.length === 1; }) &&
+      detail.every(function(item) { return item.nama[0] === detail[0].nama[0]; });
+    return { cocokPersis: isExactMatch, namaPerKonteks: detail };
+  }
+
   function readSheet(sheetName) {
     var sheet = ss.getSheetByName(sheetName);
     if (!sheet) return { name: sheetName, sheet: null, exists: false, headers: [], values: [], rows: [] };
@@ -4826,6 +4859,7 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     var confirmedMap = identityConfirmedContextsV58();
     var confirmedContexts = confirmedMap[key] || [];
     var observedContexts = Object.keys(group.contexts).sort();
+    var exactNameEvidence = exactNameEvidenceAcrossContexts(group, observedContexts);
     var allowedContexts = [];
 
     if (!reason) {
@@ -4844,6 +4878,10 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
         }
       } else if (observedContexts.length === 1) {
         allowedContexts = [observedContexts[0]];
+      } else if (observedContexts.length > 1 && exactNameEvidence.cocokPersis) {
+        // Aturan pemilik data: nama yang benar-benar sama persis di semua
+        // konteks dianggap satu anak. Variasi nama tetap ditahan.
+        allowedContexts = observedContexts.slice();
       } else if (!observedContexts.length) {
         reason = 'KONTEKS_UNIT_KELAS_TIDAK_DITEMUKAN';
       } else {
@@ -4852,11 +4890,15 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     }
 
     if (reason) {
-      skippedGroups.push({
+      var skippedItem = {
         nama: group.name,
         konteks: observedContexts,
         alasan: reason
-      });
+      };
+      if (reason === 'MULTI_KONTEKS_BELUM_DISETUJUI') {
+        skippedItem.namaPerKonteks = exactNameEvidence.namaPerKonteks;
+      }
+      skippedGroups.push(skippedItem);
       return;
     }
 
@@ -4876,12 +4918,54 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     var duplicateMasterContexts = Object.keys(dataMasterCounts).filter(function(ctx) {
       return dataMasterCounts[ctx] > 1;
     });
-    if (duplicateMasterContexts.length) {
+    var duplicateMasterRowsSafe = duplicateMasterContexts.length > 0 &&
+      duplicateMasterContexts.every(function(ctx) {
+        var rows = group.Data.filter(function(row) {
+          var isMaster = !clean(row.type) &&
+            !clean(row.attendance_type) &&
+            !clean(row.attendance_status) &&
+            !!clean(row.unit) &&
+            !!clean(row.kelas);
+          return isMaster && contextKey(row.unit, row.kelas) === ctx;
+        });
+        var exactNames = [];
+        var ids = [];
+        rows.forEach(function(row) {
+          var rawName = String(row.child_name === null || row.child_name === undefined ? '' : row.child_name);
+          if (rawName && exactNames.indexOf(rawName) === -1) exactNames.push(rawName);
+          var id = clean(row.student_id);
+          if (id && ids.indexOf(id) === -1) ids.push(id);
+        });
+        return rows.length > 1 && exactNames.length === 1 && ids.length <= 1;
+      });
+    var duplicateMasterRowsConfirmed = duplicateMasterContexts.length > 0 &&
+      duplicateMasterContexts.every(function(ctx) {
+        return confirmedContexts.indexOf(ctx) !== -1;
+      }) &&
+      (function() {
+        var ids = [];
+        group.Data.forEach(function(row) {
+          var isMaster = !clean(row.type) &&
+            !clean(row.attendance_type) &&
+            !clean(row.attendance_status) &&
+            !!clean(row.unit) &&
+            !!clean(row.kelas);
+          if (!isMaster || duplicateMasterContexts.indexOf(contextKey(row.unit, row.kelas)) === -1) return;
+          var id = clean(row.student_id);
+          if (id && ids.indexOf(id) === -1) ids.push(id);
+        });
+        return ids.length <= 1;
+      })();
+
+    if (duplicateMasterContexts.length &&
+        !duplicateMasterRowsSafe &&
+        !duplicateMasterRowsConfirmed) {
       skippedGroups.push({
         nama: group.name,
         konteks: observedContexts,
         alasan: 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS',
-        konteksBermasalah: duplicateMasterContexts
+        konteksBermasalah: duplicateMasterContexts,
+        namaPerKonteks: exactNameEvidence.namaPerKonteks
       });
       return;
     }
@@ -5107,7 +5191,8 @@ function previewPembuatanIdSantriV59(offset, limit) {
     contohBarisAnomaliDilewati: plan.skippedRecords.slice(0, 30),
     totalBarisAnomaliDilewati: plan.skippedRecords.length,
     catatan: [
-      'Nama lintas konteks hanya diproses jika konteksnya tercatat pada daftar konfirmasi pengguna.',
+      'Nama yang sama persis pada setiap konteks diproses sebagai satu identitas; variasi ejaan/nama tetap ditahan untuk konfirmasi.',
+      'Baris master berulang dipertahankan; hanya boleh berbagi ID bila namanya persis sama, ID-nya tidak bertentangan, atau konteksnya telah dikonfirmasi pengguna.',
       'Anomali record_id, transaksi/absensi yang sudah ditandai, dan baris tanpa konteks tidak diubah.',
       'Fungsi ini tidak membuat baris master di Data dan tidak menyentuh FotoSantri, Pencapaian, atau Akun.'
     ]
@@ -5117,6 +5202,14 @@ function previewPembuatanIdSantriV59(offset, limit) {
 function jalankanPratinjauPembuatanIdSantriV59() {
   var result = previewPembuatanIdSantriV59(0, 100);
   Logger.log(JSON.stringify(result));
+  return result;
+}
+
+// Penerapan langsung sesuai persetujuan pengguna: hanya kelompok aman yang
+// diisi ID-nya. Kelompok dengan nama mirip/konflik tetap dilewati dan dilaporkan.
+function jalankanPenerapanPembuatanIdSantriV66() {
+  var result = terapkanPembuatanIdSantriV59('SETUJUI_PEMBUATAN_ID_SANTRI_V59');
+  Logger.log('PEMBUATAN_ID_SANTRI_V66: ' + JSON.stringify(result));
   return result;
 }
 
@@ -5276,6 +5369,14 @@ function terapkanPembuatanIdSantriV59(konfirmasi) {
       updatedDataStudentIds: updatedData,
       updatedFinanceStudentIds: updatedFinance,
       skippedGroups: plan.skippedGroups.length,
+      kelompokPerluVerifikasi: plan.skippedGroups.map(function(item) {
+        return {
+          nama: item.nama,
+          konteks: item.konteks || [],
+          alasan: item.alasan,
+          namaPerKonteks: item.namaPerKonteks || []
+        };
+      }),
       skippedAnomalyRows: plan.skippedRecords.length,
       dataMasterRowsCreated: 0,
       financeAmountsChanged: false,
