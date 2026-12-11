@@ -79,45 +79,70 @@ function identityReadRowsV56(ss, sheetName) {
   });
 }
 
-function identityBuildLookupMapsV56(ss) {
+function identityBuildLookupMapsV56(ss, options) {
+  options = options || {};
+  var includeStudents = options.students !== false;
+  var includeTeachers = options.teachers !== false;
   var studentByKey = {}, studentByName = {}, studentContexts = {}, guruByKey = {};
-  identityReadRowsV56(ss, 'MasterSantri').forEach(function(r) {
-    var id = String(r.student_id || '').trim();
-    if (!id) return;
-    var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
-    if (key) {
-      if (Object.prototype.hasOwnProperty.call(studentByKey, key) && studentByKey[key] !== id) studentByKey[key] = '__CONFLICT__';
-      else if (!Object.prototype.hasOwnProperty.call(studentByKey, key)) studentByKey[key] = id;
-    }
-    var nameKey = securityNormalizeNameV55(r.nama);
-    if (nameKey) {
-      if (Object.prototype.hasOwnProperty.call(studentByName, nameKey) && studentByName[nameKey] !== id) studentByName[nameKey] = '__CONFLICT__';
-      else if (!Object.prototype.hasOwnProperty.call(studentByName, nameKey)) studentByName[nameKey] = id;
-    }
-    if (!studentContexts[id]) studentContexts[id] = [];
-    try {
-      var savedContexts = JSON.parse(String(r.contexts_json || '[]'));
-      if (Array.isArray(savedContexts)) savedContexts.forEach(function(context) {
-        if (context && studentContexts[id].indexOf(String(context)) === -1) studentContexts[id].push(String(context));
-      });
-    } catch (err) {}
-    var currentContext = String(r.unit || '').trim().toLowerCase() + '|' + String(r.kelas || '').trim().toLowerCase();
-    if (currentContext !== '|' && studentContexts[id].indexOf(currentContext) === -1) studentContexts[id].push(currentContext);
-  });
-  identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
-    var id = String(r.guru_id || '').trim();
-    if (!id) return;
-    var keys = [String(r.nama_kunci || '').trim(), identityNormalizeTeacherKeyV56(r.nama)];
-    try {
-      var aliases = JSON.parse(String(r.alias_json || '[]'));
-      if (Array.isArray(aliases)) aliases.forEach(function(alias) { keys.push(identityNormalizeTeacherKeyV56(alias)); });
-    } catch (err) {}
-    keys.filter(Boolean).forEach(function(key) {
-      if (Object.prototype.hasOwnProperty.call(guruByKey, key) && guruByKey[key] !== id) guruByKey[key] = '__CONFLICT__';
-      else if (!Object.prototype.hasOwnProperty.call(guruByKey, key)) guruByKey[key] = id;
+
+  // Baca hanya registri identitas yang diperlukan oleh transaksi ini.
+  // Caller lama tanpa options tetap memperoleh kedua peta seperti sebelumnya.
+  if (includeStudents) {
+    identityReadRowsV56(ss, 'MasterSantri').forEach(function(r) {
+      var id = String(r.student_id || '').trim();
+      if (!id) return;
+      var key = identityNormalizeStudentKeyV56(r.nama, r.unit, r.kelas);
+      if (key) {
+        if (Object.prototype.hasOwnProperty.call(studentByKey, key) && studentByKey[key] !== id) studentByKey[key] = '__CONFLICT__';
+        else if (!Object.prototype.hasOwnProperty.call(studentByKey, key)) studentByKey[key] = id;
+      }
+      var nameKey = securityNormalizeNameV55(r.nama);
+      if (nameKey) {
+        if (Object.prototype.hasOwnProperty.call(studentByName, nameKey) && studentByName[nameKey] !== id) studentByName[nameKey] = '__CONFLICT__';
+        else if (!Object.prototype.hasOwnProperty.call(studentByName, nameKey)) studentByName[nameKey] = id;
+      }
+      if (!studentContexts[id]) studentContexts[id] = [];
+      try {
+        var savedContexts = JSON.parse(String(r.contexts_json || '[]'));
+        if (Array.isArray(savedContexts)) savedContexts.forEach(function(context) {
+          if (context && studentContexts[id].indexOf(String(context)) === -1) studentContexts[id].push(String(context));
+        });
+      } catch (err) {}
+      var currentContext = String(r.unit || '').trim().toLowerCase() + '|' + String(r.kelas || '').trim().toLowerCase();
+      if (currentContext !== '|' && studentContexts[id].indexOf(currentContext) === -1) studentContexts[id].push(currentContext);
     });
-  });
+  }
+
+  if (includeTeachers) {
+    identityReadRowsV56(ss, 'MasterGuru').forEach(function(r) {
+      var id = String(r.guru_id || '').trim();
+      if (!id) return;
+      var keys = [String(r.nama_kunci || '').trim(), identityNormalizeTeacherKeyV56(r.nama)];
+      try {
+        var aliases = JSON.parse(String(r.alias_json || '[]'));
+        if (Array.isArray(aliases)) aliases.forEach(function(alias) { keys.push(identityNormalizeTeacherKeyV56(alias)); });
+      } catch (err) {}
+      keys.filter(Boolean).forEach(function(key) {
+        if (Object.prototype.hasOwnProperty.call(guruByKey, key) && guruByKey[key] !== id) guruByKey[key] = '__CONFLICT__';
+        else if (!Object.prototype.hasOwnProperty.call(guruByKey, key)) guruByKey[key] = id;
+      });
+    });
+  }
   return { studentByKey: studentByKey, studentByName: studentByName, studentContexts: studentContexts, guruByKey: guruByKey };
+}
+
+function identityBuildLookupMapsForRecordsV65(ss, records) {
+  var list = Array.isArray(records) ? records : [records || {}];
+  var needsStudents = list.some(function(record) {
+    return !!(record && record.child_name && !String(record.student_id || '').trim());
+  });
+  var needsTeachers = list.some(function(record) {
+    return !!(record && record.guru && !String(record.guru_id || '').trim());
+  });
+  return identityBuildLookupMapsV56(ss, {
+    students: needsStudents,
+    teachers: needsTeachers
+  });
 }
 
 function identityResolveStudentIdV56(name, unit, kelas, maps) {
@@ -2061,10 +2086,10 @@ function getAuditKeuangan(payload) {
 // OPERASI APLIKASI: LOGIN, ABSENSI, KEUANGAN, DAN DATA
 // ============================================================
 function simpanAbsenGuru(payload) {
-  checkAndInitSheets();
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const sheet = ss.getSheetByName('AbsensiGuru');
-  const identityMaps = identityBuildLookupMapsV56(ss);
+  const sheet = prepareWriteSheetV65(ss, 'AbsensiGuru');
+  if (!sheet) return { sukses: false, error: 'SHEET_ABSENSI_GURU_TIDAK_DITEMUKAN' };
+  const identityMaps = identityBuildLookupMapsV56(ss, { students: false, teachers: true });
   const r = identityAttachIdsV56('AbsensiGuru', payload.record, identityMaps);
   const today = r.date.split('T')[0];
 
@@ -2529,13 +2554,60 @@ function isDuplicateStudentMasterRecordV62(sheet, record) {
   return false;
 }
 
+function prepareWriteSheetV65(ss, sheetName) {
+  // Operasi tulis rutin cukup memastikan skema sheet tujuan.
+  // checkAndInitSheets() tetap tersedia untuk inisialisasi penuh/manual.
+  var schemas = {
+    Data: ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id'],
+    KeuanganSantri: ['record_id','date','unit','kelas','child_name','kategori','nominal','keterangan','iuran_range','input_by','student_id'],
+    BukuKas: ['record_id','date','jenis','kategori','nominal','keterangan','input_by'],
+    RekapGaji: ['record_id','date','guru','periode','hadir_sistem','rincian_gaji','total_gaji','guru_id'],
+    MasterKategori: ['record_id','jenis','kategori','aktif'],
+    FotoSantri: ['record_id','child_name','drive_id','url','uploaded_at','student_id'],
+    Pencapaian: ['record_id','child_name','tanggal','jenis','detail','drive_id','url','keterangan','student_id'],
+    AbsensiGuru: ['record_id','date','guru','guru_id','sesi','posisi_1_peran','posisi_1_kelas','posisi_1_tarif','posisi_1_murid','posisi_2_peran','posisi_2_kelas','posisi_2_tarif','posisi_2_murid','posisi_3_peran','posisi_3_kelas','posisi_3_tarif','posisi_3_murid','posisi_4_peran','posisi_4_kelas','posisi_4_tarif','posisi_4_murid','pengganti_untuk','pengganti_peran','pengganti_kelas','pengganti_tarif','pengganti_2_untuk','pengganti_2_peran','pengganti_2_kelas','pengganti_2_tarif','total_fee','latitude','longitude','status_geofence','input_by','catatan']
+  };
+  var requiredHeaders = schemas[sheetName];
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    if (!requiredHeaders) return null;
+    sheet = ss.insertSheet(sheetName);
+    sheet.appendRow(requiredHeaders);
+  } else if (requiredHeaders) {
+    var lastColumn = sheet.getLastColumn();
+    var existing = lastColumn > 0
+      ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+      : [];
+    var missing = requiredHeaders.filter(function(header) {
+      return existing.indexOf(header) === -1;
+    });
+    if (missing.length) {
+      sheet.getRange(1, Math.max(1, lastColumn + 1), 1, missing.length).setValues([missing]);
+    }
+  }
+
+  // Pertahankan perilaku lama saat MasterKategori pertama kali dibuat/kosong,
+  // tetapi tulis semua kategori bawaan dalam satu operasi, bukan appendRow berulang.
+  if (sheetName === 'MasterKategori' && sheet && sheet.getLastRow() <= 1) {
+    var defaults = [
+      ['Pemasukan','Infaq/Sedekah'],['Pemasukan','SPP/Iuran'],['Pemasukan','Daftar Ulang'],
+      ['Pemasukan','Seragam'],['Pemasukan','Buku'],['Pemasukan','Donasi'],['Pemasukan','Lainnya'],
+      ['Pengeluaran','Operasional'],['Pengeluaran','Gaji Guru'],['Pengeluaran','Transport Guru'],
+      ['Pengeluaran','Inventaris'],['Pengeluaran','Konsumsi'],['Pengeluaran','Listrik/Air'],['Pengeluaran','Lainnya']
+    ].map(function(pair, index) {
+      return ['MK_' + Date.now() + '_' + index, pair[0], pair[1], true];
+    });
+    sheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
+  }
+  return sheet;
+}
+
 function saveSheetData(sheetName, record) {
-  checkAndInitSheets();
   const errors = validateRecord(sheetName, record);
   if (errors.length > 0) return { error: 'VALIDASI', messages: errors };
 
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const sheet = ss.getSheetByName(sheetName);
+  const sheet = prepareWriteSheetV65(ss, sheetName);
   if (!sheet) return false;
   if (sheetName === 'Data' && isDuplicateStudentMasterRecordV62(sheet, record)) {
     return {
@@ -2545,7 +2617,7 @@ function saveSheetData(sheetName, record) {
         '. Gunakan daftar yang sudah ada, bukan menambahkan siswa baru.'
     };
   }
-  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
+  record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsForRecordsV65(ss, record));
 
   if (sheetName === 'Data' && record.type === 'Absensi' && record.child_name && record.date) {
     const today = record.date.split('T')[0];
@@ -2580,57 +2652,80 @@ function saveSheetData(sheetName, record) {
 }
 
 function saveBatchData(sheetName, records) {
-  checkAndInitSheets();
-  const ss = SpreadsheetApp.openByUrl(SHEET_URL);
-  const sheet = ss.getSheetByName(sheetName);
-  if (!sheet) return { sukses: false, error: 'Sheet tidak ditemukan' };
   if (!records || records.length === 0) return { sukses: false, error: 'Tidak ada data' };
 
+  const ss = SpreadsheetApp.openByUrl(SHEET_URL);
+  const sheet = prepareWriteSheetV65(ss, sheetName);
+  if (!sheet) return { sukses: false, error: 'Sheet tidak ditemukan' };
+
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-  const identityMaps = identityBuildLookupMapsV56(ss);
+  const identityMaps = identityBuildLookupMapsForRecordsV65(ss, records);
   const rows = [];
   const results = [];
 
-  let existingData = null;
+  // Baca seluruh Data hanya jika batch memang berisi absensi yang perlu
+  // diperiksa duplikatnya. Batch Poin/setoran tidak perlu memindai histori.
+  const needsAttendanceDuplicateCheck = sheetName === 'Data' && records.some(function(record) {
+    return record && record.type === 'Absensi' && record.child_name && record.date;
+  });
+  let existingAttendanceKeys = null;
   let iChild = -1, iDate = -1, iType = -1, iAttendance = -1;
-  if (sheetName === 'Data') {
-    existingData = sheet.getDataRange().getValues();
+  if (needsAttendanceDuplicateCheck) {
+    const existingData = sheet.getDataRange().getValues();
     iChild = headers.indexOf('child_name');
     iDate = headers.indexOf('date');
     iType = headers.indexOf('type');
     iAttendance = headers.indexOf('attendance_status');
+    existingAttendanceKeys = Object.create(null);
+    for (let i = 1; i < existingData.length; i++) {
+      const existingRow = existingData[i];
+      if (String(existingRow[iType] || '').trim() !== 'Absensi') continue;
+      const childName = String(existingRow[iChild] || '').trim();
+      const rawDate = existingRow[iDate];
+      const dateString = rawDate instanceof Date
+        ? rawDate.toISOString().split('T')[0]
+        : String(rawDate || '').split('T')[0];
+      if (childName && dateString) existingAttendanceKeys[childName + '|' + dateString] = {
+        attendanceStatus: existingRow[iAttendance] || '-'
+      };
+    }
   }
 
-  records.forEach(function(record, idx) {
-    record = identityAttachIdsV56(sheetName, record, identityMaps);
+  records.forEach(function(inputRecord, idx) {
+    const record = identityAttachIdsV56(sheetName, inputRecord, identityMaps);
     const errors = validateRecord(sheetName, record);
     if (errors.length > 0) {
       results.push({ ok: false, error: 'VALIDASI', messages: errors, name: record.child_name, index: idx });
       return;
     }
 
-    if (sheetName === 'Data' && record.type === 'Absensi' && record.child_name && record.date && existingData) {
+    if (needsAttendanceDuplicateCheck && record.type === 'Absensi' && record.child_name && record.date) {
       const today = record.date.split('T')[0];
       const childName = record.child_name.trim();
-      let dup = false;
-      for (let i = 1; i < existingData.length; i++) {
-        const rt = (existingData[i][iType] || '').toString();
-        if (rt !== 'Absensi') continue;
-        const rc = (existingData[i][iChild] || '').toString().trim();
-        if (rc !== childName) continue;
-        const rd = existingData[i][iDate];
-        const rdStr = (rd instanceof Date) ? rd.toISOString().split('T')[0] : rd.toString().split('T')[0];
-        if (rdStr === today) { dup = true; break; }
-      }
-      if (dup) {
-        results.push({ ok: false, error: 'DUPLIKAT_ABSENSI', name: record.child_name, index: idx });
+      const duplicate = existingAttendanceKeys[childName + '|' + today];
+      if (duplicate) {
+        results.push({
+          ok: false,
+          error: 'DUPLIKAT_ABSENSI',
+          message: 'Absen ' + record.child_name + ' tanggal ' + today +
+            ' sudah ada (status: ' + duplicate.attendanceStatus + ').',
+          name: record.child_name,
+          index: idx
+        });
         return;
       }
     }
 
     if (!record.record_id) record.record_id = 'ID_' + Date.now() + '_' + idx + '_' + Math.floor(Math.random() * 10000);
     rows.push(headers.map(function(h) { return record[h] !== undefined ? record[h] : ''; }));
-    results.push({ ok: true, record_id: record.record_id, name: record.child_name, index: idx });
+    results.push({
+      ok: true,
+      record_id: record.record_id,
+      name: record.child_name,
+      student_id: record.student_id || '',
+      guru_id: record.guru_id || '',
+      index: idx
+    });
   });
 
   if (rows.length > 0) {
