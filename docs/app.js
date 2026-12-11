@@ -1774,7 +1774,6 @@ function isActiveTeacherAttendance(record, user) {
 function renderGuruSesiStatus() {
   const container = document.getElementById('guru-sesi-status');
   if (!container) return;
-  const guruName = normalizeName(activeUser.nama_terkait || activeUser.username);
   const today = getLocalDateString();
   const sesiList = ['Sesi 1', 'Sesi 2', 'Sesi 3'];
   const now = new Date();
