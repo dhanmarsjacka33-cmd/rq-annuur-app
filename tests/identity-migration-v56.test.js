@@ -325,7 +325,7 @@ test('fungsi pratinjau pembuatan ID V59 read-only dan hanya menulis identitas sa
 });
 
 test('wrapper apply V66 hanya menerapkan kelompok aman dan melaporkan nama yang perlu diverifikasi', () => {
-  const wrapper = section(backend, 'function jalankanPenerapanPembuatanIdSantriV66()', 'function identityKnownAnomalyRowsV59()');
+  const wrapper = section(backend, 'function jalankanPenerapanPembuatanIdSantriV66()', 'function terapkanPembuatanIdSantriV59(');
   assert.match(wrapper, /terapkanPembuatanIdSantriV59\('SETUJUI_PEMBUATAN_ID_SANTRI_V59'\)/);
   const apply = section(backend, 'function terapkanPembuatanIdSantriV59(', 'function laporanKelompokDilewatiSantriV60()');
   assert.match(apply, /kelompokPerluVerifikasi: plan\.skippedGroups\.map/);
