@@ -1,0 +1,33 @@
+name: Frontend performance checks
+
+on:
+  pull_request:
+    paths:
+      - 'docs/index.html'
+      - 'docs/api.js'
+      - 'docs/app.js'
+      - 'docs/sw.js'
+      - 'tests/frontend-performance.test.js'
+      - '.github/workflows/frontend-performance-tests.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/index.html'
+      - 'docs/api.js'
+      - 'docs/app.js'
+      - 'docs/sw.js'
+      - 'tests/frontend-performance.test.js'
+      - '.github/workflows/frontend-performance-tests.yml'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check docs/api.js
+      - run: node --check docs/app.js
+      - run: node --test tests/frontend-performance.test.js

@@ -1,5 +1,5 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.6-responsive-modal-scroll';
+const CACHE = 'mutabaah-v2.7-lazy-assets';
 const ASSETS = [
   './',
   './index.html',

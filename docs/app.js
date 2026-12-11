@@ -1075,7 +1075,15 @@ window.showStreakDetail = function(dateStr) {
 
 function renderWaliChart(children) {
   const canvas = document.getElementById('wali-chart');
-  if (!canvas || typeof Chart === 'undefined') return;
+  if (!canvas) return;
+  if (typeof Chart === 'undefined') {
+    window.ensureChartLibrary().then(function() {
+      renderWaliChart(children);
+    }).catch(function(error) {
+      console.warn('Grafik belum dapat dimuat:', error);
+    });
+    return;
+  }
   const periodeEl = document.getElementById('wali-chart-periode');
   const numMonths = periodeEl ? parseInt(periodeEl.value) : 6;
   const months = [], poinData = [], hadirData = [];
@@ -2683,7 +2691,15 @@ document.getElementById('btn-simpan-slip').addEventListener('click', async funct
 
 function renderGajiChart(perPosisi) {
   const canvas = document.getElementById('gaji-chart');
-  if (!canvas || typeof Chart === 'undefined') return;
+  if (!canvas) return;
+  if (typeof Chart === 'undefined') {
+    window.ensureChartLibrary().then(function() {
+      renderGajiChart(perPosisi);
+    }).catch(function(error) {
+      console.warn('Grafik belum dapat dimuat:', error);
+    });
+    return;
+  }
   if (gajiChartInstance) gajiChartInstance.destroy();
   const labels = Object.keys(perPosisi);
   const data = Object.values(perPosisi).map(function(p) { return p.total; });
@@ -2701,7 +2717,15 @@ function renderGajiChart(perPosisi) {
 
 function renderKasChart() {
   const canvas = document.getElementById('kas-chart');
-  if (!canvas || typeof Chart === 'undefined') return;
+  if (!canvas) return;
+  if (typeof Chart === 'undefined') {
+    window.ensureChartLibrary().then(function() {
+      renderKasChart();
+    }).catch(function(error) {
+      console.warn('Grafik belum dapat dimuat:', error);
+    });
+    return;
+  }
   if (kasChartInstance) kasChartInstance.destroy();
   const labels = [], masuk = [], keluar = [];
   const now = new Date();
@@ -3296,7 +3320,15 @@ let tunggakanChartInstance = null;
 window.renderTunggakanChart = function() {
   const wrap = document.getElementById('tunggakan-chart-wrap');
   const canvas = document.getElementById('tunggakan-chart');
-  if (!wrap || !canvas || typeof Chart === 'undefined') return;
+  if (!wrap || !canvas) return;
+  if (typeof Chart === 'undefined') {
+    window.ensureChartLibrary().then(function() {
+      window.renderTunggakanChart();
+    }).catch(function(error) {
+      console.warn('Grafik tunggakan belum dapat dimuat:', error);
+    });
+    return;
+  }
   wrap.classList.remove('hidden');
 
   const students = Array.from(new Set(records.filter(function(r) { return r.child_name && r.unit; }).map(function(r) { return r.child_name; })));
@@ -3901,11 +3933,11 @@ document.getElementById('btn-download-raport').addEventListener('click', functio
     jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' }
   };
 
-  html2pdf().set(opt).from(element).save().then(() => {
-    btn.innerHTML = originalText;
-    btn.disabled = false;
-  }).catch(err => {
-    alert('Gagal mengunduh PDF: ' + err);
+  window.ensurePdfLibrary().then(function() {
+    return window.html2pdf().set(opt).from(element).save();
+  }).catch(function(err) {
+    alert('Gagal mengunduh PDF: ' + err.message);
+  }).finally(function() {
     btn.innerHTML = originalText;
     btn.disabled = false;
   });

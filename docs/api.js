@@ -3,6 +3,52 @@
    ========================================================== */
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwfoH9YKufkEz_mbJnI6H-0TTiBCyZS2Ube34UxR_ROHWqyjyXPDKUd6E-Lus-yEzie/exec';
 
+// Muat pustaka tambahan hanya ketika fiturnya benar-benar digunakan.
+// Promise disimpan agar beberapa menu yang meminta pustaka sama tidak mengunduhnya berulang.
+const mutabaahExternalScriptLoads = new Map();
+
+window.loadExternalScriptOnce = function(url) {
+  const source = String(url || '').trim();
+  if (!source) return Promise.reject(new Error('Alamat pustaka kosong.'));
+  if (mutabaahExternalScriptLoads.has(source)) return mutabaahExternalScriptLoads.get(source);
+
+  const promise = new Promise(function(resolve, reject) {
+    const script = document.createElement('script');
+    script.src = source;
+    script.async = true;
+    script.onload = function() { resolve(script); };
+    script.onerror = function() {
+      script.remove();
+      reject(new Error('Pustaka tambahan gagal dimuat.'));
+    };
+    document.head.appendChild(script);
+  }).catch(function(error) {
+    mutabaahExternalScriptLoads.delete(source);
+    throw error;
+  });
+
+  mutabaahExternalScriptLoads.set(source, promise);
+  return promise;
+};
+
+window.ensureChartLibrary = function() {
+  if (typeof window.Chart === 'function') return Promise.resolve(window.Chart);
+  return window.loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js')
+    .then(function() { return window.Chart; });
+};
+
+window.ensureConfettiLibrary = function() {
+  if (typeof window.confetti === 'function') return Promise.resolve(window.confetti);
+  return window.loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.0/dist/confetti.browser.min.js')
+    .then(function() { return window.confetti; });
+};
+
+window.ensurePdfLibrary = function() {
+  if (typeof window.html2pdf === 'function') return Promise.resolve(window.html2pdf);
+  return window.loadExternalScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js')
+    .then(function() { return window.html2pdf; });
+};
+
 function getToken() {
   try {
     const s = JSON.parse(localStorage.getItem('mutabaah_session') || 'null');
@@ -103,15 +149,24 @@ window.showToast = function(msg, type, dur) {
 };
 
 window.fireConfetti = function(big) {
-  if (typeof confetti === 'undefined') return;
+  if (typeof window.confetti !== 'function') {
+    window.ensureConfettiLibrary().then(function() {
+      window.fireConfetti(big);
+    }).catch(function() {
+      // Efek visual opsional tidak boleh mengganggu proses utama aplikasi.
+    });
+    return;
+  }
+
+  const playConfetti = window.confetti;
   const colors = ['#FFD166', '#06d6a0', '#06AED5', '#FF6B6B', '#A8E06E', '#B794F6'];
-  confetti({ particleCount: big ? 120 : 60, spread: big ? 100 : 70, origin: { y: 0.7 }, colors: colors });
+  playConfetti({ particleCount: big ? 120 : 60, spread: big ? 100 : 70, origin: { y: 0.7 }, colors: colors });
   if (big) {
     setTimeout(function() {
-      confetti({ particleCount: 60, angle: 60, spread: 55, origin: { x: 0, y: 0.8 }, colors: colors });
+      playConfetti({ particleCount: 60, angle: 60, spread: 55, origin: { x: 0, y: 0.8 }, colors: colors });
     }, 200);
     setTimeout(function() {
-      confetti({ particleCount: 60, angle: 120, spread: 55, origin: { x: 1, y: 0.8 }, colors: colors });
+      playConfetti({ particleCount: 60, angle: 120, spread: 55, origin: { x: 1, y: 0.8 }, colors: colors });
     }, 200);
   }
 };
