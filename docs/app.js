@@ -1760,6 +1760,17 @@ document.getElementById('absen-save').addEventListener('click', async function()
   }
 });
 
+function isActiveTeacherAttendance(record, user) {
+  if (!record || !user) return false;
+
+  const accountGuruId = String(user.guru_id || '').trim();
+  const recordGuruId = String(record.guru_id || '').trim();
+  if (accountGuruId && recordGuruId) return accountGuruId === recordGuruId;
+
+  const accountNameKey = attendanceTeacherKey(user.nama_terkait || user.username);
+  return !!accountNameKey && attendanceTeacherKey(record.guru) === accountNameKey;
+}
+
 function renderGuruSesiStatus() {
   const container = document.getElementById('guru-sesi-status');
   if (!container) return;
@@ -1776,7 +1787,9 @@ function renderGuruSesiStatus() {
     else { startMin = 930; endMin = 1020; }
 
     const record = recordsAbsensiGuru.find(function(a) {
-      return a.guru === guruName && a.date.startsWith(today) && a.sesi === sesi;
+      return isActiveTeacherAttendance(a, activeUser) &&
+        attendanceDateKey(a.date) === today &&
+        String(a.sesi || '').trim() === sesi;
     });
 
     let bg, icon, text;
@@ -2178,7 +2191,7 @@ function initKalenderGuru() {
   const role = String(activeUser.role || '').toLowerCase();
   kalenderState.month = new Date().toISOString().slice(0, 7);
   if (role === 'bendahara') {
-    const guruList = getUniqueActiveGuruOptions();
+    const guruList = getUniqueAbsensiGurus();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) {
       sel.disabled = false;
@@ -2276,9 +2289,12 @@ function renderKalenderGuru() {
 window.showKalenderDetail = function(dateStr) {
   kalenderSelectedDate = dateStr;
   const guruFilter = kalenderState.guru;
+  const guruIdFilter = String(kalenderState.guruId || '').trim();
   const data = recordsAbsensiGuru.filter(function(a) {
-    return attendanceDateKey(a.date) === dateStr &&
-      (!guruFilter || attendanceTeacherKey(a.guru) === attendanceTeacherKey(guruFilter));
+    if (attendanceDateKey(a.date) !== dateStr) return false;
+    const rowGuruId = String(a.guru_id || '').trim();
+    if (guruIdFilter && rowGuruId) return rowGuruId === guruIdFilter;
+    return !guruFilter || attendanceTeacherKey(a.guru) === attendanceTeacherKey(guruFilter);
   });
   document.getElementById('kal-detail-date').textContent = formatDate(dateStr);
   const listEl = document.getElementById('kal-detail-list');
