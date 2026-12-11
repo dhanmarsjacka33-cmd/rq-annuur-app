@@ -1,5 +1,5 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.4-profile-legacy-candidates';
+const CACHE = 'mutabaah-v2.5-responsive-calendar-controls';
 const ASSETS = [
   './',
   './index.html',
