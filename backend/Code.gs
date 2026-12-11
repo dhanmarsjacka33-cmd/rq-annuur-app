@@ -1984,36 +1984,7 @@ function checkAndInitSheets() {
     // Kolom identitas hanya ditambahkan di ujung; data akun lama tidak ditimpa.
     initSheet(ss, 'Akun', ['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
   }
-  initSheet(ss, 'Data', [
-    'child_name',
-    'unit',
-    'kelas',
-    'guru',
-    'type',
-    'jilid_number',
-    'page_from',
-    'surah_number',
-    'ayat_count',
-    'fluency_stars',
-    'date',
-    'status',
-    'juz',
-    'tilawah_surah',
-    'tilawah_ayat',
-    'attendance_type',
-    'attendance_status',
-    'subject',
-    'points',
-    'points_note',
-    'points_rule_name',
-    'points_rule_active',
-    'latitude',
-    'longitude',
-    'status_geofence',
-    'record_id',
-    'student_id',
-    'guru_id'
-  ]);
+  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id']);
   initSheet(ss, 'KeuanganSantri', [
     'record_id',
     'date',
