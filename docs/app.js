@@ -1381,7 +1381,7 @@ function appendSavedBatchRecordsV65(sourceRecords, response) {
   const savedRecords = [];
 
   response.results.forEach(function(item) {
-    if (!item || !item.ok || !Number.isInteger(Number(item.index))) return;
+    if (!item || !item.ok || !Number.isInteger(item.index)) return;
     const source = sourceRecords[Number(item.index)];
     const recordId = String(item.record_id || '').trim();
     if (!source || !recordId || existingIds.has(recordId)) return;
