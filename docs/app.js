@@ -2175,19 +2175,26 @@ async function afterAbsenSuccess() {
 }
 
 function initKalenderGuru() {
-  const role = activeUser.role.toLowerCase();
+  const role = String(activeUser.role || '').toLowerCase();
   kalenderState.month = new Date().toISOString().slice(0, 7);
   if (role === 'bendahara') {
     const guruList = getUniqueActiveGuruOptions();
     const sel = document.getElementById('kalender-guru-select');
     if (sel) {
+      sel.disabled = false;
+      sel.removeAttribute('disabled');
+      sel.tabIndex = 0;
+      sel.setAttribute('aria-label', 'Pilih guru untuk kalender kehadiran');
+      sel.style.pointerEvents = 'auto';
       sel.innerHTML = '<option value="">-- Semua Guru --</option>' + guruList.map(function(item) {
         const value = item.id ? 'id:' + item.id : 'name:' + item.key;
         return '<option value="' + escapeHtml(value) + '" data-guru-id="' + escapeHtml(item.id) + '" data-guru-name="' + escapeHtml(item.name) + '">' + escapeHtml(item.label) + '</option>';
       }).join('');
       sel.classList.remove('is-hidden');
       sel.onchange = function() {
-        const option = sel.options[sel.selectedIndex];
+        const option = sel.selectedOptions && sel.selectedOptions.length
+          ? sel.selectedOptions[0]
+          : sel.options[sel.selectedIndex];
         kalenderState.guru = option && option.dataset.guruName ? option.dataset.guruName : '';
         kalenderState.guruId = option && option.dataset.guruId ? option.dataset.guruId : '';
         renderKalenderGuru();
