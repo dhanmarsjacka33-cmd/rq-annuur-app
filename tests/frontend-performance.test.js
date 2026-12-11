@@ -56,5 +56,33 @@ test('ekspor PDF dan efek konfeti tetap memakai loader saat dibutuhkan', () => {
 });
 
 test('cache PWA memakai versi baru untuk perubahan pemuatan aset', () => {
-  assert.match(sw, /mutabaah-v2\.8-consistent-points/);
+  assert.match(sw, /mutabaah-v2\.9-save-performance/);
+});
+
+
+test('batch write applies confirmed server IDs without fetching the full application state', () => {
+  const start = app.indexOf('function appendSavedBatchRecordsV65(');
+  const end = app.indexOf('async function saveForm(', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const helper = app.slice(start, end);
+  assert.match(helper, /item\.record_id/);
+  assert.match(helper, /item\.student_id/);
+  assert.match(helper, /item\.guru_id/);
+  assert.match(app, /appendSavedBatchRecordsV65\(recordsToSend, res\)/);
+  const pointsStart = app.indexOf("document.getElementById('points-form').addEventListener");
+  const pointsEnd = app.indexOf('\nfunction normalizeStudentRosterNameKeyV62', pointsStart);
+  const pointsHandler = app.slice(pointsStart, pointsEnd);
+  assert.doesNotMatch(pointsHandler, /appSdk\.init\(/);
+});
+
+test('Quick Point does not reload full application state after a successful batch', () => {
+  const start = app.indexOf('async function saveQuickPoint()');
+  const end = app.indexOf('/* ---------- SURAH DROPDOWN SETUP ---------- */', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const body = app.slice(start, end);
+  assert.match(body, /appendSavedBatchRecordsV65\(recordsToSend, res\)/);
+  assert.doesNotMatch(body, /appSdk\.init\(/);
+  assert.doesNotMatch(body, /__optimistic/);
 });
