@@ -4,6 +4,7 @@ const fs = require('node:fs');
 
 const html = fs.readFileSync('docs/index.html', 'utf8');
 const app = fs.readFileSync('docs/app.js', 'utf8');
+const sw = fs.readFileSync('docs/sw.js', 'utf8');
 
 test('workspace guru menyediakan tiga tindakan harian utama', () => {
   assert.match(html, /id="teacher-workspace"/);
@@ -62,4 +63,37 @@ test('menu sheet berada di atas navigasi bawah dan tidak memotong pilihan pada v
   assert.match(contentCss[1], /overflow-y:\s*auto/);
   assert.match(contentCss[1], /max-height:\s*calc\(100dvh\s*-\s*136px\)/);
   assert.match(contentCss[1], /grid-template-columns:\s*repeat\(auto-fit/);
+});
+
+
+test('shared modal dialogs remain above bottom navigation and scroll when content is tall', () => {
+  const layoutStart = html.lastIndexOf('/* Tata letak lintas layar:');
+  assert.ok(layoutStart >= 0, 'aturan layout lintas layar ditemukan');
+  const layoutCss = html.slice(layoutStart, html.indexOf('</style>', layoutStart));
+
+  const modalCss = layoutCss.match(/\.modal-scroll\s*\{([^}]*)\}/);
+  const cardCss = layoutCss.match(/\.modal-scroll\s+\.modal-card\s*\{([^}]*)\}/);
+  assert.ok(modalCss, 'aturan lapisan dan gulir dialog ditemukan');
+  assert.ok(cardCss, 'aturan tinggi dan gulir kartu dialog ditemukan');
+  assert.match(modalCss[1], /z-index:\s*10050\s*!important/);
+  assert.match(modalCss[1], /overflow-y:\s*auto/);
+  assert.match(modalCss[1], /overscroll-behavior:\s*contain/);
+  assert.match(cardCss[1], /max-height:\s*calc\(100dvh\s*-\s*24px\)\s*!important/);
+  assert.match(cardCss[1], /overflow-y:\s*auto/);
+});
+
+test('halaman panjang tetap dapat digulir dan memberi ruang di bawah tombol terakhir', () => {
+  const layoutStart = html.lastIndexOf('/* Tata letak lintas layar:');
+  const layoutCss = html.slice(layoutStart, html.indexOf('</style>', layoutStart));
+  const screenCss = layoutCss.match(/\.screen\.active\s*\{([^}]*)\}/);
+  assert.ok(screenCss, 'aturan layar aktif ditemukan');
+  assert.match(screenCss[1], /height:\s*auto\s*!important/);
+  assert.match(screenCss[1], /overflow:\s*visible\s*!important/);
+  assert.match(screenCss[1], /padding-bottom:\s*max\(120px/);
+  assert.match(layoutCss, /@media \(max-height:\s*560px\)/);
+  assert.match(layoutCss, /padding-bottom:\s*max\(136px/);
+});
+
+test('service worker mengganti cache agar perbaikan tampilan tidak tertahan cache lama', () => {
+  assert.match(sw, /mutabaah-v2\.6-responsive-modal-scroll/);
 });
