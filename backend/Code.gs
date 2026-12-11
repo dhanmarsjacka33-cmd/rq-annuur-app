@@ -4602,9 +4602,9 @@ function identityBuildPembuatanIdSantriPlanV59(ss) {
     return u && c ? u + '|' + c : '';
   }
 
-  // Nama lintas konteks hanya otomatis disatukan bila teks nama yang tersimpan
-  // sama persis pada setiap konteks. Tidak ada fuzzy matching, alias perkiraan,
-  // pengubahan urutan kata, atau penyamaan perbedaan ejaan/kapitalisasi.
+  // Nama lintas konteks otomatis disatukan bila ejaan, tanda baca, dan urutan
+  // katanya sama pada setiap konteks; kapitalisasi dan spasi tepi diabaikan.
+  // Tidak ada fuzzy matching atau penyamaan variasi ejaan/urutan kata.
   function exactNameEvidenceAcrossContexts(group, contexts) {
     var namesByContext = Object.create(null);
     function addName(context, value) {
@@ -5205,7 +5205,7 @@ function previewPembuatanIdSantriV59(offset, limit) {
     contohBarisAnomaliDilewati: plan.skippedRecords.slice(0, 30),
     totalBarisAnomaliDilewati: plan.skippedRecords.length,
     catatan: [
-      'Nama yang sama persis pada setiap konteks diproses sebagai satu identitas; variasi ejaan/nama tetap ditahan untuk konfirmasi.',
+      'Nama dengan ejaan, tanda baca, dan urutan kata sama diproses sebagai satu identitas meskipun kapitalisasi berbeda; variasi ejaan tetap ditahan untuk konfirmasi.',
       'Baris master berulang dipertahankan; hanya boleh berbagi ID bila namanya persis sama, ID-nya tidak bertentangan, atau konteksnya telah dikonfirmasi pengguna.',
       'Anomali record_id, transaksi/absensi yang sudah ditandai, dan baris tanpa konteks tidak diubah.',
       'Fungsi ini tidak membuat baris master di Data dan tidak menyentuh FotoSantri, Pencapaian, atau Akun.'
