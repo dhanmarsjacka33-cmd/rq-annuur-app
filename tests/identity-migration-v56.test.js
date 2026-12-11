@@ -38,6 +38,9 @@ test('konfirmasi identitas lintas konteks mencakup semua keputusan eksplisit pen
   const confirmed = api();
   assert.deepEqual(confirmed['abyan reyno safaraz'], ['paudqu|b', 'tkq|b']);
   assert.deepEqual(confirmed['adhinata prasetya azhari'], ['paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['adhitama prasetya azhari'], ['paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['ali al uraidhy'], ['bimbel|calistung', 'paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['arthiara nadeera aura rizky'], ['tpq|c']);
   assert.deepEqual(confirmed['alesha mehrunisa wasifa'], ['paudqu|a', 'tkq|a']);
   assert.deepEqual(confirmed['al hazyf yusuf firdaus'], ['tpq|b']);
   assert.deepEqual(confirmed['muhammad abidzar al ghifari'], ['paudqu|a', 'tkq|a']);
@@ -301,6 +304,9 @@ test('daftar konfirmasi konteks mencakup Adiba dan Septian yang sudah disetujui'
   const confirmed = new Function(registry + '; return identityConfirmedContextsV58;')()();
   assert.deepEqual(confirmed['adiba sabrina ghania'], ['bimbel|calistung', 'tpq|a']);
   assert.deepEqual(confirmed['septian sugiharto'], ['tpq|a', 'tkq|b']);
+  assert.deepEqual(confirmed['adhitama prasetya azhari'], ['paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['ali al uraidhy'], ['bimbel|calistung', 'paudqu|b', 'tkq|b']);
+  assert.deepEqual(confirmed['arthiara nadeera aura rizky'], ['tpq|c']);
   assert.equal(confirmed['muhammad arsha alvarendra'], undefined);
 });
 
@@ -356,11 +362,13 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
     ['AR-T', '2026-01-03', 'TKQ', 'B', 'Muhammad Arsha Alvarendra', 'Setoran', '', '', ''],
     ['ID_1789707087164_407', '2026-01-03', 'Bimbel', 'Calistung', 'Muhammad Arsha Alvarendra', 'Absensi', 'murid', 'Alpha', ''],
     ['B-1', '2026-01-02', 'TPQ', 'A', 'Bima', 'Setoran', '', '', ''],
-    ['B-2', '2026-01-03', 'TKQ', 'B', 'Bima', 'Setoran', '', '', ''],
+    ['B-2', '2026-01-03', 'TKQ', 'B', 'BIMA', 'Setoran', '', '', ''],
     ['C-1', '2026-01-01', 'TPQ', 'A', 'Citra', '', '', '', ''],
-    ['C-2', '2026-01-02', 'TPQ', 'A', 'Citra', '', '', '', ''],
+    ['C-2', '2026-01-02', 'TPQ', 'A', 'CITRA', '', '', '', ''],
     ['D-1', '2026-01-02', 'TPQ', 'C', 'Dani', 'Setoran', '', '', 'STU_SHARED'],
-    ['E-1', '2026-01-02', 'TPQ', 'D', 'Eko', 'Setoran', '', '', 'STU_SHARED']
+    ['E-1', '2026-01-02', 'TPQ', 'D', 'Eko', 'Setoran', '', '', 'STU_SHARED'],
+    ['F-1', '2026-01-02', 'TPQ', 'E', 'Fira', '', '', '', ''],
+    ['F-2', '2026-01-03', 'TPQ', 'E', 'Fira', '', '', '', '']
   ];
   const finance = [
     ['record_id', 'date', 'unit', 'kelas', 'child_name', 'student_id'],
@@ -396,12 +404,22 @@ test('rencana ID V59 memproses konteks tunggal dan konteks lintas lembaga yang d
   )(key, () => confirmed);
   const plan = buildPlan(ss);
   assert.equal(plan.ok, true);
-  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 3);
+  assert.equal(plan.counts.jumlahAnakSiapDiberiId, 5);
   assert.deepEqual(plan.eligible.map(item => item.key).sort(), [
-    'alesha mehrunisa wasifa', 'alya putri', 'raka'
+    'alesha mehrunisa wasifa',
+    'alya putri',
+    'fira',
+    'muhammad arsha alvarendra',
+    'raka'
   ]);
   assert.equal(plan.eligible.find(item => item.key === 'raka').masterAction, 'BUAT_MASTER_SANTRI');
-  assert.ok(plan.skippedGroups.some(item => item.nama === 'Muhammad Arsha Alvarendra' && item.alasan === 'MULTI_KONTEKS_BELUM_DISETUJUI'));
+  assert.equal(plan.eligible.find(item => item.key === 'fira').dataRowNumbers.length, 2);
+  assert.ok(!plan.skippedGroups.some(item => item.nama === 'Muhammad Arsha Alvarendra'));
+  assert.ok(plan.skippedGroups.some(item =>
+    item.nama === 'Bima' &&
+    item.alasan === 'MULTI_KONTEKS_BELUM_DISETUJUI' &&
+    item.namaPerKonteks.length === 2
+  ));
   assert.ok(plan.skippedGroups.some(item => item.nama === 'Citra' && item.alasan === 'BARIS_MASTER_DATA_BERULANG_DALAM_KONTEKS'));
   assert.ok(plan.skippedGroups.some(item => item.nama === 'Dani' && item.alasan === 'STUDENT_ID_DIPAKAI_NAMA_LAIN'));
   assert.ok(plan.skippedGroups.some(item => item.nama === 'Eko' && item.alasan === 'STUDENT_ID_DIPAKAI_NAMA_LAIN'));
