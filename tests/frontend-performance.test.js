@@ -33,7 +33,7 @@ test('pustaka grafik, konfeti, dan PDF tidak diunduh pada pemuatan awal', () => 
 
 test('koneksi awal dipersiapkan untuk CDN dan font eksternal', () => {
   for (const host of ['cdn.tailwindcss.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com']) {
-    assert.match(html, new RegExp('<link rel="preconnect" href="https://' + host.replace(/[.*+?^$\\{}()|[\\]\\\\]/g, '\\\\$&') + '"'));
+    assert.ok(html.includes('<link rel="preconnect" href="https://' + host + '"'), 'preconnect ditemukan: ' + host);
   }
 });
 
