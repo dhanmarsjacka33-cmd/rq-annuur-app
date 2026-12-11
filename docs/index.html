@@ -241,7 +241,7 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 
 /* Native document scrolling: satu area gulir untuk seluruh aplikasi di HP */
 html{min-height:100%;overflow-x:clip;scroll-behavior:smooth}
-body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip;touch-action:pan-y}
+body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip}
 .app-shell{height:auto;min-height:100vh;min-height:100dvh;align-items:flex-start;overflow:visible}
 .phone-frame{
   height:auto;
@@ -274,6 +274,116 @@ body{min-height:100vh;min-height:100dvh;height:auto;overflow-x:clip;touch-action
   .screen.active{min-height:calc(100vh - 48px);min-height:calc(100dvh - 48px)}
   #dashboard-screen.screen.active{min-height:calc(100vh - 48px);min-height:calc(100dvh - 48px);padding-bottom:120px}
 }
+
+/* Konsistensi layout pada HP, tablet, dan desktop. */
+html, body {
+  width: 100%;
+  max-width: 100%;
+}
+body {
+  min-width: 0;
+  touch-action: auto;
+}
+.app-shell {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.phone-frame {
+  width: 100%;
+  min-width: 0;
+  max-width: 1100px;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.screen.active {
+  width: 100%;
+  min-width: 0;
+}
+.screen.active > *,
+.screen.active .grid > *,
+.screen.active .flex > * {
+  min-width: 0;
+}
+.screen.active :is(input, select, textarea, button) {
+  max-width: 100%;
+}
+
+/* Pastikan filter guru di kalender berada di lapisan interaktif dan memakai
+   kontrol select native agar dapat dibuka dengan sentuhan maupun mouse. */
+#kalender-guru-screen {
+  position: relative;
+}
+#kalender-guru-selector {
+  position: relative;
+  z-index: 20;
+  isolation: isolate;
+  width: 100%;
+}
+#kalender-guru-select {
+  display: block;
+  position: relative;
+  z-index: 21;
+  width: 100%;
+  max-width: 100%;
+  min-height: 48px;
+  pointer-events: auto;
+  touch-action: auto;
+  appearance: auto;
+  -webkit-appearance: menulist;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .app-shell {
+    padding: 0;
+  }
+  .phone-frame {
+    max-width: none;
+    min-height: 100vh;
+    min-height: 100dvh;
+    border-radius: 0;
+  }
+  .screen.active {
+    padding-left: clamp(14px, 4vw, 20px);
+    padding-right: clamp(14px, 4vw, 20px);
+  }
+  .bottom-nav {
+    max-width: none;
+  }
+}
+
+@media (min-width: 521px) and (max-width: 900px) {
+  .app-shell {
+    padding: 16px 16px 100px;
+  }
+  .phone-frame {
+    max-width: 100%;
+    border-radius: 20px;
+  }
+  .screen.active {
+    padding-left: clamp(20px, 3vw, 32px);
+    padding-right: clamp(20px, 3vw, 32px);
+  }
+  .bottom-nav {
+    max-width: min(100%, 900px);
+  }
+}
+
+@media (min-width: 901px) {
+  .app-shell {
+    padding: 24px 24px 100px;
+  }
+  .phone-frame {
+    max-width: 1100px;
+  }
+  .screen.active {
+    padding-left: clamp(32px, 4vw, 56px);
+    padding-right: clamp(32px, 4vw, 56px);
+  }
+}
+
 </style>
 </head>
 <body>
