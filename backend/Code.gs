@@ -5205,6 +5205,14 @@ function jalankanPratinjauPembuatanIdSantriV59() {
   return result;
 }
 
+// Penerapan langsung sesuai persetujuan pengguna: hanya kelompok aman yang
+// diisi ID-nya. Kelompok dengan nama mirip/konflik tetap dilewati dan dilaporkan.
+function jalankanPenerapanPembuatanIdSantriV66() {
+  var result = terapkanPembuatanIdSantriV59('SETUJUI_PEMBUATAN_ID_SANTRI_V59');
+  Logger.log('PEMBUATAN_ID_SANTRI_V66: ' + JSON.stringify(result));
+  return result;
+}
+
 /**
  * WRITE ACTION. Token wajib dimasukkan secara eksplisit:
  * SETUJUI_PEMBUATAN_ID_SANTRI_V59
@@ -5361,6 +5369,14 @@ function terapkanPembuatanIdSantriV59(konfirmasi) {
       updatedDataStudentIds: updatedData,
       updatedFinanceStudentIds: updatedFinance,
       skippedGroups: plan.skippedGroups.length,
+      kelompokPerluVerifikasi: plan.skippedGroups.map(function(item) {
+        return {
+          nama: item.nama,
+          konteks: item.konteks || [],
+          alasan: item.alasan,
+          namaPerKonteks: item.namaPerKonteks || []
+        };
+      }),
       skippedAnomalyRows: plan.skippedRecords.length,
       dataMasterRowsCreated: 0,
       financeAmountsChanged: false,
