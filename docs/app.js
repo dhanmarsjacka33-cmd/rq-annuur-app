@@ -2396,8 +2396,6 @@ window.openEditAbsen = function(recordId) {
     document.getElementById('edit-absen-title').textContent = '✏️ Edit Absen';
     document.getElementById('edit-absen-recordid').value = rec.__backendId;
     document.getElementById('edit-absen-date').value = rec.date.split('T')[0];
-    // Pilih berdasarkan ID stabil; fallback nama hanya jika tidak ambigu.
-    populateEditAttendanceTeacherOptionsV65(rec);
     document.getElementById('edit-absen-sesi').value = rec.sesi || 'Manual';
     document.getElementById('edit-p1-peran').value = rec.posisi_1_peran || '';
     document.getElementById('edit-p1-kelas').value = rec.posisi_1_kelas || '';
