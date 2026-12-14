@@ -259,7 +259,19 @@ test('Guru menerima foto dan pencapaian santri lintas kelas yang dapat digantika
 
 test('Guru tidak dapat melewati validasi duplikat dengan force_override', () => {
   assert.match(source, /delete absenPayload\.record\.force_override/);
-  assert.match(source, /delete updateAbsenPayload\.record\.force_override/);
+});
+
+test('penambahan absensi Manual, edit, dan hapus kehadiran guru hanya untuk Bendahara', () => {
+  const manualSave = source.slice(source.indexOf("case 'simpanAbsenGuru':"), source.indexOf("case 'updateAbsenGuru':"));
+  const update = source.slice(source.indexOf("case 'updateAbsenGuru':"), source.indexOf("case 'getKalenderGuru':"));
+  const deletion = source.slice(source.indexOf("case 'deleteSheetData':"), source.indexOf("case 'uploadFoto':"));
+
+  assert.match(manualSave, /securityRequireRoleV55\(session, \['bendahara', 'guru'\]\)/);
+  assert.match(manualSave, /absenPayload\.record\.sesi[\s\S]*?=== 'manual'/);
+  assert.match(manualSave, /delete absenPayload\.record\.force_override/);
+  assert.match(update, /securityRequireRoleV55\(session, \['bendahara'\]\)/);
+  assert.doesNotMatch(update, /securityRequireRoleV55\(session, \['bendahara', 'guru'\]\)/);
+  assert.match(deletion, /deleteSheet === 'AbsensiGuru' && session\.role !== 'bendahara'/);
 });
 
 test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser', () => {
