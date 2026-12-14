@@ -259,7 +259,19 @@ test('Guru menerima foto dan pencapaian santri lintas kelas yang dapat digantika
 
 test('Guru tidak dapat melewati validasi duplikat dengan force_override', () => {
   assert.match(source, /delete absenPayload\.record\.force_override/);
-  assert.match(source, /delete updateAbsenPayload\.record\.force_override/);
+});
+
+test('penambahan absensi Manual, edit, dan hapus kehadiran guru hanya untuk Bendahara', () => {
+  const manualSave = integratedSource.slice(integratedSource.indexOf("case 'simpanAbsenGuru':"), integratedSource.indexOf("case 'updateAbsenGuru':"));
+  const update = integratedSource.slice(integratedSource.indexOf("case 'updateAbsenGuru':"), integratedSource.indexOf("case 'getKalenderGuru':"));
+  const deletion = integratedSource.slice(integratedSource.indexOf("case 'deleteSheetData':"), integratedSource.indexOf("case 'uploadFoto':"));
+
+  assert.match(manualSave, /securityRequireRoleV55\(session, \['bendahara', 'guru'\]\)/);
+  assert.match(manualSave, /absenPayload\.record\.sesi[\s\S]*?=== 'manual'/);
+  assert.match(manualSave, /delete absenPayload\.record\.force_override/);
+  assert.match(update, /securityRequireRoleV55\(session, \['bendahara'\]\)/);
+  assert.doesNotMatch(update, /securityRequireRoleV55\(session, \['bendahara', 'guru'\]\)/);
+  assert.match(deletion, /deleteSheet === 'AbsensiGuru' && session\.role !== 'bendahara'/);
 });
 
 test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser', () => {
@@ -268,7 +280,8 @@ test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser'
   assert.match(source, /'Pendamping PAUDQU': 20000/);
   assert.match(source, /'Bimbel': 10000/);
   assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record, session\)/);
-  assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
+  assert.match(integratedSource, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record, session\)/);
+  assert.doesNotMatch(integratedSource, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
   assert.match(source, /Jumlah murid Bimbel harus 1 sampai 50/);
   assert.match(source, /Maksimal dua posisi utama per sesi/);
 });

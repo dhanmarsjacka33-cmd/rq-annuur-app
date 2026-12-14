@@ -1179,7 +1179,7 @@ function renderMasterManageList() {
   const data = records.filter(function(r) { return r.type === 'Master ' + currentMasterType; }).sort(function(a, b) { return (a.subject || '').localeCompare(b.subject || '', 'id'); });
   const listEl = document.getElementById('master-manage-list');
   listEl.innerHTML = data.length ? data.map(function(r) {
-    return '<div class="flex justify-between items-center bg-gray-50 border-b p-1.5 rounded"><span class="text-[11px] font-bold">' + escapeHtml(r.subject) + '</span><div class="flex gap-2"><button type="button" class="text-blue-500 font-bold text-[10px]" onclick="editMaster(\'' + r.__backendId + '\', \'' + (r.subject || '').replace(/'/g, "\\'") + '\')">Edit</button><button type="button" class="text-red-500 font-bold text-[10px]" onclick="deleteMaster(\'' + r.__backendId + '\')">Hapus</button></div></div>';
+    return '<div class="flex justify-between items-center bg-gray-50 border-b p-1.5 rounded"><span class="text-[11px] font-bold">' + escapeHtml(r.subject) + '</span><div class="flex gap-2"><button type="button" class="text-blue-500 font-bold text-[10px]" onclick="editMaster(\'' + r.__backendId + '\', \'' + (r.subject || '').replace(/'/g, "\'") + '\')">Edit</button><button type="button" class="text-red-500 font-bold text-[10px]" onclick="deleteMaster(\'' + r.__backendId + '\')">Hapus</button></div></div>';
   }).join('') : '<p class="text-[10px] text-gray-500 text-center">Belum ada data.</p>';
 }
 
@@ -1470,7 +1470,7 @@ function updateCustomRules() {
   const list = document.getElementById('custom-rules-list');
   list.innerHTML = rules.length ? rules.map(function(r) {
     const nama = r.points_rule_name || r.points_note || 'Aturan Tanpa Nama';
-    return '<div class="flex justify-between bg-white rounded-lg px-2 py-2 text-xs border"><span class="font-bold">' + escapeHtml(nama) + ' (' + (r.points > 0 ? '+' : '') + r.points + ')</span><div class="flex gap-2"><button type="button" class="text-blue-500 font-bold" onclick="window.populateRuleEdit(\'' + r.__backendId + '\', \'' + nama.replace(/'/g, "\\'") + '\', \'' + r.points + '\')">Edit</button><button type="button" class="text-[#ef476f] font-bold" onclick="window.deleteRule(\'' + r.__backendId + '\')">Hapus</button></div></div>';
+    return '<div class="flex justify-between bg-white rounded-lg px-2 py-2 text-xs border"><span class="font-bold">' + escapeHtml(nama) + ' (' + (r.points > 0 ? '+' : '') + r.points + ')</span><div class="flex gap-2"><button type="button" class="text-blue-500 font-bold" onclick="window.populateRuleEdit(\'' + r.__backendId + '\', \'' + nama.replace(/'/g, "\'") + '\', \'' + r.points + '\')">Edit</button><button type="button" class="text-[#ef476f] font-bold" onclick="window.deleteRule(\'' + r.__backendId + '\')">Hapus</button></div></div>';
   }).join('') : '<p class="text-xs" style="color:var(--text-muted)">Belum ada aturan custom.</p>';
   const dropSelect = document.getElementById('points-rule');
   if (dropSelect) {
@@ -2300,6 +2300,9 @@ function renderKalenderGuru() {
 
 window.showKalenderDetail = function(dateStr) {
   kalenderSelectedDate = dateStr;
+  const canManageAttendance = canManageGuruAttendanceV65();
+  const addManualButton = document.getElementById('kal-detail-add-manual');
+  if (addManualButton) addManualButton.classList.toggle('is-hidden', !canManageAttendance);
   const guruFilter = kalenderState.guru;
   const guruIdFilter = String(kalenderState.guruId || '').trim();
   const data = recordsAbsensiGuru.filter(function(a) {
@@ -2320,7 +2323,10 @@ window.showKalenderDetail = function(dateStr) {
       if (a.posisi_3_peran) pos.push(a.posisi_3_peran + (a.posisi_3_kelas ? ' ' + a.posisi_3_kelas : ''));
       if (a.posisi_4_peran) pos.push(a.posisi_4_peran + (a.posisi_4_kelas ? ' ' + a.posisi_4_kelas : ''));
       if (a.pengganti_peran) pos.push('Ganti ' + (a.pengganti_untuk || '') + ': ' + a.pengganti_peran);
-      return '<div class="p-3 rounded-xl border" style="background:var(--card);border-color:var(--border)"><div class="flex justify-between items-start gap-2 mb-1"><div class="flex-1 min-w-0"><p class="font-bold text-xs truncate">' + escapeHtml(a.guru) + '</p><p class="text-[10px]" style="color:var(--text-muted)">' + escapeHtml(a.sesi || '-') + '</p></div><span class="text-xs font-extrabold" style="color:#06d6a0">Rp ' + (parseInt(a.total_fee) || 0).toLocaleString('id-ID') + '</span></div><p class="text-[10px] mb-2" style="color:var(--text-muted)">' + (escapeHtml(pos.join(' + ')) || 'Tanpa posisi') + '</p><div class="flex gap-2"><button onclick="openEditAbsen(\'' + a.__backendId + '\')" class="flex-1 bg-blue-500 text-white rounded-lg py-1.5 text-[10px] font-bold">✏️ Edit</button><button onclick="deleteAbsenFromDetail(\'' + a.__backendId + '\')" class="flex-1 bg-red-500 text-white rounded-lg py-1.5 text-[10px] font-bold">🗑️ Hapus</button></div></div>';
+      const actionButtons = canManageAttendance
+        ? '<div class="flex gap-2"><button onclick="openEditAbsen(\'' + a.__backendId + '\')" class="flex-1 bg-blue-500 text-white rounded-lg py-1.5 text-[10px] font-bold">✏️ Edit</button><button onclick="deleteAbsenFromDetail(\'' + a.__backendId + '\')" class="flex-1 bg-red-500 text-white rounded-lg py-1.5 text-[10px] font-bold">🗑️ Hapus</button></div>'
+        : '';
+      return '<div class="p-3 rounded-xl border" style="background:var(--card);border-color:var(--border)"><div class="flex justify-between items-start gap-2 mb-1"><div class="flex-1 min-w-0"><p class="font-bold text-xs truncate">' + escapeHtml(a.guru) + '</p><p class="text-[10px]" style="color:var(--text-muted)">' + escapeHtml(a.sesi || '-') + '</p></div><span class="text-xs font-extrabold" style="color:#06d6a0">Rp ' + (parseInt(a.total_fee) || 0).toLocaleString('id-ID') + '</span></div><p class="text-[10px] mb-2" style="color:var(--text-muted)">' + (escapeHtml(pos.join(' + ')) || 'Tanpa posisi') + '</p>' + actionButtons + '</div>'
     }).join('');
   }
   const modal = document.getElementById('modal-kalender-detail');
@@ -2334,21 +2340,62 @@ window.closeKalenderDetail = function() {
   m.style.display = 'none';
 };
 
+function canManageGuruAttendanceV65() {
+  return String(activeUser.role || '').trim().toLowerCase() === 'bendahara';
+}
+
+function populateEditAttendanceTeacherOptionsV65(selectedRecord) {
+  const select = document.getElementById('edit-absen-guru');
+  if (!select) return;
+
+  const teachers = getUniqueAbsensiGurus();
+  select.innerHTML = '<option value="">-- Pilih Guru --</option>' + teachers.map(function(item) {
+    const value = item.id ? 'id:' + item.id : 'name:' + item.key;
+    return '<option value="' + escapeHtml(value) +
+      '" data-guru-id="' + escapeHtml(item.id) +
+      '" data-guru-name="' + escapeHtml(item.name) + '">' +
+      escapeHtml(item.label) + '</option>';
+  }).join('');
+
+  if (!selectedRecord) return;
+  const wantedId = String(selectedRecord.guru_id || '').trim();
+  let match = wantedId
+    ? teachers.find(function(item) { return String(item.id || '').trim() === wantedId; })
+    : null;
+
+  // Fallback nama hanya bila hasilnya tunggal; jangan menebak jika ada
+  // dua guru berbeda yang memiliki nama sama pada data lama.
+  if (!match) {
+    const wantedName = attendanceTeacherKey(selectedRecord.guru);
+    const candidates = teachers.filter(function(item) {
+      return attendanceTeacherKey(item.name) === wantedName;
+    });
+    if (candidates.length === 1) match = candidates[0];
+  }
+
+  if (match) select.value = match.id ? 'id:' + match.id : 'name:' + match.key;
+}
+
 window.openEditAbsen = function(recordId) {
-  const guruList = getUniqueActiveGurus();
-  document.getElementById('edit-absen-guru').innerHTML = guruList.map(function(g) { return '<option value="' + g + '">' + g + '</option>'; }).join('');
+  if (!canManageGuruAttendanceV65()) {
+    window.showToast('Fitur tambah/edit kehadiran hanya dapat diakses Bendahara.', 'error');
+    return;
+  }
+  const existingRecord = recordId
+    ? recordsAbsensiGuru.find(function(a) { return a.__backendId === recordId; })
+    : null;
+  if (recordId && !existingRecord) return;
+  populateEditAttendanceTeacherOptionsV65(existingRecord);
   const posOpts = POSISI_OPTIONS.map(function(p) { return '<option value="' + p.peran + '" data-tarif="' + p.tarif + '">' + p.peran + ' (' + (p.tarif / 1000) + 'k)</option>'; }).join('');
   document.getElementById('edit-p1-peran').innerHTML = '<option value="">-</option>' + posOpts;
   document.getElementById('edit-p2-peran').innerHTML = '<option value="">-</option>' + posOpts;
   document.getElementById('edit-pg-peran').innerHTML = posOpts;
   document.getElementById('edit-pg-2-peran').innerHTML = posOpts;
   if (recordId) {
-    const rec = recordsAbsensiGuru.find(function(a) { return a.__backendId === recordId; });
-    if (!rec) return;
+    const rec = existingRecord;
     document.getElementById('edit-absen-title').textContent = '✏️ Edit Absen';
     document.getElementById('edit-absen-recordid').value = rec.__backendId;
     document.getElementById('edit-absen-date').value = rec.date.split('T')[0];
-    document.getElementById('edit-absen-guru').value = rec.guru;
     document.getElementById('edit-absen-sesi').value = rec.sesi || 'Manual';
     document.getElementById('edit-p1-peran').value = rec.posisi_1_peran || '';
     document.getElementById('edit-p1-kelas').value = rec.posisi_1_kelas || '';
@@ -2443,11 +2490,22 @@ if (editPg2Toggle) editPg2Toggle.addEventListener('change', function(e) {
 });
 
 window.saveEditAbsen = async function() {
+  if (!canManageGuruAttendanceV65()) {
+    window.showToast('Fitur tambah/edit kehadiran hanya dapat diakses Bendahara.', 'error');
+    return;
+  }
   const btn = document.getElementById('btn-save-absen');
   const statusEl = document.getElementById('edit-absen-status');
   const recordId = document.getElementById('edit-absen-recordid').value;
   const dateVal = document.getElementById('edit-absen-date').value;
-  const guru = document.getElementById('edit-absen-guru').value;
+  const guruSelect = document.getElementById('edit-absen-guru');
+  const selectedGuruOption = guruSelect && guruSelect.selectedOptions ? guruSelect.selectedOptions[0] : null;
+  const guru = selectedGuruOption && selectedGuruOption.dataset.guruName
+    ? selectedGuruOption.dataset.guruName
+    : '';
+  const guruId = selectedGuruOption && selectedGuruOption.dataset.guruId
+    ? selectedGuruOption.dataset.guruId
+    : '';
   const sesi = document.getElementById('edit-absen-sesi').value;
   if (!dateVal || !guru) {
     statusEl.textContent = 'Lengkapi tanggal & guru!';
@@ -2486,6 +2544,7 @@ window.saveEditAbsen = async function() {
     record_id: recordId || '',
     date: dateVal + 'T12:00:00+07:00',
     guru: guru,
+    guru_id: guruId,
     sesi: sesi,
     posisi_1_peran: p1p,
     posisi_1_kelas: p1k,
@@ -2567,6 +2626,10 @@ window.saveEditAbsen = async function() {
 };
 
 window.deleteAbsenFromDetail = async function(recordId) {
+  if (!canManageGuruAttendanceV65()) {
+    window.showToast('Fitur hapus kehadiran hanya dapat diakses Bendahara.', 'error');
+    return;
+  }
   if (!confirm('Hapus absen ini?')) return;
   const rec = recordsAbsensiGuru.find(function(a) { return a.__backendId === recordId; });
   if (!rec) return;
@@ -2582,6 +2645,10 @@ window.deleteAbsenFromDetail = async function(recordId) {
 };
 
 window.deleteAbsenFromModal = async function() {
+  if (!canManageGuruAttendanceV65()) {
+    window.showToast('Fitur hapus kehadiran hanya dapat diakses Bendahara.', 'error');
+    return;
+  }
   const recordId = document.getElementById('edit-absen-recordid').value;
   if (!recordId) return;
   if (!confirm('Hapus absen ini?')) return;
@@ -3251,7 +3318,7 @@ function renderPenagihanDashboard() {
     const av = getChildAvatar(s.name);
     const style = av.url ? "background:url('" + av.url + "') center/cover" : 'background:' + av.color;
     const noHp = appKontakWali[s.name];
-    const waBtn = noHp ? '<button onclick="previewWA(\'' + s.name.replace(/'/g, "\\'") + '\',\'' + noHp + '\')" class="bg-green-500 text-white rounded-lg px-3 py-1.5 text-[10px] font-bold">💬 WA</button>' : '<span class="text-[9px] italic" style="color:var(--text-muted)">No WA -</span>';
+    const waBtn = noHp ? '<button onclick="previewWA(\'' + s.name.replace(/'/g, "\'") + '\',\'' + noHp + '\')" class="bg-green-500 text-white rounded-lg px-3 py-1.5 text-[10px] font-bold">💬 WA</button>' : '<span class="text-[9px] italic" style="color:var(--text-muted)">No WA -</span>';
     return '<div class="p-3 rounded-xl border-2 border-red-100 shadow-sm flex items-center gap-2" style="background:var(--card)"><div class="avatar" style="' + style + ';width:36px;height:36px;font-size:14px">' + (av.url ? '' : av.initial) + '</div><div class="flex-1 min-w-0"><p class="font-bold text-xs text-red-700 truncate">' + escapeHtml(s.name) + '</p><p class="text-[9px] truncate" style="color:var(--text-muted)">' + s.tung.missing.join(', ') + '</p><p class="text-[10px] font-extrabold text-red-600">Rp ' + s.tung.total.toLocaleString('id-ID') + '</p></div>' + waBtn + '</div>';
   }).join('');
 }
@@ -3795,7 +3862,9 @@ function renderHistoryList(histData) {
     const hDate = new Date(recordDate.getFullYear(), recordDate.getMonth(), recordDate.getDate());
     const tDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = Math.round((tDate - hDate) / (1000 * 60 * 60 * 24));
-    if (activeUser.role && activeUser.role.toLowerCase() === 'wali') {
+    const historyRole = String(activeUser.role || '').toLowerCase();
+    if (historyRole === 'wali' || (r.isGuruAbsen && historyRole !== 'bendahara')) {
+      // Riwayat absensi guru tetap terlihat, tetapi perubahan hanya untuk Bendahara.
       i.querySelector('.action-buttons').innerHTML = '';
     } else if (diff <= 2) {
       i.querySelector('.action-buttons').innerHTML = '<button type="button" class="edit-btn text-blue-500"><i data-lucide="pencil" width="16"></i></button><button type="button" class="delete-btn text-red-500"><i data-lucide="trash-2" width="16"></i></button>';
