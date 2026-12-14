@@ -3434,6 +3434,8 @@ function secureHandleRequestV55(e, method) {
 
       case 'deleteSheetData': {
         var deleteSheet = String(payload.sheetName || '');
+        // Riwayat kehadiran guru hanya boleh diubah/dihapus oleh Bendahara.
+        if (deleteSheet === 'AbsensiGuru' && session.role !== 'bendahara') return securityJsonV55(securityRoleErrorV55());
         if (!securityAllowedSheetsV55(action, deleteSheet, session.role)) return securityJsonV55(securityRoleErrorV55());
         if (session.role === 'guru' && !securityTeacherOwnsExistingRecordV55(deleteSheet, payload.record, session)) {
           return securityJsonV55(securityRoleErrorV55());
@@ -3458,6 +3460,11 @@ function secureHandleRequestV55(e, method) {
         if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
         var absenPayload = Object.assign({}, payload, { record: Object.assign({}, payload.record || {}) });
         if (session.role === 'guru') {
+          // Guru hanya dapat mengirim absensi rutin untuk dirinya sendiri,
+          // bukan menambahkan absensi manual atas nama guru lain.
+          if (String(absenPayload.record.sesi || '').trim().toLowerCase() === 'manual') {
+            return securityJsonV55(securityRoleErrorV55());
+          }
           absenPayload.record.guru = session.nama_terkait || session.username;
           delete absenPayload.record.force_override;
         }
@@ -3471,19 +3478,9 @@ function secureHandleRequestV55(e, method) {
       }
 
       case 'updateAbsenGuru': {
-        if (!securityRequireRoleV55(session, ['bendahara', 'guru'])) return securityJsonV55(securityRoleErrorV55());
+        // Edit kehadiran (termasuk tambah manual dari kalender) khusus Bendahara.
+        if (!securityRequireRoleV55(session, ['bendahara'])) return securityJsonV55(securityRoleErrorV55());
         var updateAbsenPayload = Object.assign({}, payload, { record: Object.assign({}, payload.record || {}) });
-        if (session.role === 'guru') {
-          if (!securityTeacherOwnsExistingRecordV55('AbsensiGuru', updateAbsenPayload.record, session)) {
-            return securityJsonV55(securityRoleErrorV55());
-          }
-          updateAbsenPayload.record.guru = session.nama_terkait || session.username;
-          delete updateAbsenPayload.record.force_override;
-        }
-        if (session.role === 'guru') {
-          try { updateAbsenPayload.record = securityTeacherSanitizeAttendanceRatesV55(updateAbsenPayload.record, session); }
-          catch (validationError) { return securityJsonV55({ error: 'ATTENDANCE_RATE_INVALID', message: validationError.message }); }
-        }
         updateAbsenPayload.record.input_by = session.username;
         result = updateAbsenGuru(updateAbsenPayload);
         break;
