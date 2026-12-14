@@ -262,9 +262,9 @@ test('Guru tidak dapat melewati validasi duplikat dengan force_override', () => 
 });
 
 test('penambahan absensi Manual, edit, dan hapus kehadiran guru hanya untuk Bendahara', () => {
-  const manualSave = source.slice(source.indexOf("case 'simpanAbsenGuru':"), source.indexOf("case 'updateAbsenGuru':"));
-  const update = source.slice(source.indexOf("case 'updateAbsenGuru':"), source.indexOf("case 'getKalenderGuru':"));
-  const deletion = source.slice(source.indexOf("case 'deleteSheetData':"), source.indexOf("case 'uploadFoto':"));
+  const manualSave = integratedSource.slice(integratedSource.indexOf("case 'simpanAbsenGuru':"), integratedSource.indexOf("case 'updateAbsenGuru':"));
+  const update = integratedSource.slice(integratedSource.indexOf("case 'updateAbsenGuru':"), integratedSource.indexOf("case 'getKalenderGuru':"));
+  const deletion = integratedSource.slice(integratedSource.indexOf("case 'deleteSheetData':"), integratedSource.indexOf("case 'uploadFoto':"));
 
   assert.match(manualSave, /securityRequireRoleV55\(session, \['bendahara', 'guru'\]\)/);
   assert.match(manualSave, /absenPayload\.record\.sesi[\s\S]*?=== 'manual'/);
@@ -280,7 +280,8 @@ test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser'
   assert.match(source, /'Pendamping PAUDQU': 20000/);
   assert.match(source, /'Bimbel': 10000/);
   assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record, session\)/);
-  assert.doesNotMatch(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
+  assert.match(integratedSource, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record, session\)/);
+  assert.doesNotMatch(integratedSource, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
   assert.match(source, /Jumlah murid Bimbel harus 1 sampai 50/);
   assert.match(source, /Maksimal dua posisi utama per sesi/);
 });
