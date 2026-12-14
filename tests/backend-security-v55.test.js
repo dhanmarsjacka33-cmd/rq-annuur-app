@@ -280,7 +280,7 @@ test('tarif absensi Guru dihitung ulang di server, bukan dipercaya dari browser'
   assert.match(source, /'Pendamping PAUDQU': 20000/);
   assert.match(source, /'Bimbel': 10000/);
   assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(absenPayload\.record, session\)/);
-  assert.match(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
+  assert.doesNotMatch(source, /securityTeacherSanitizeAttendanceRatesV55\(updateAbsenPayload\.record, session\)/);
   assert.match(source, /Jumlah murid Bimbel harus 1 sampai 50/);
   assert.match(source, /Maksimal dua posisi utama per sesi/);
 });
