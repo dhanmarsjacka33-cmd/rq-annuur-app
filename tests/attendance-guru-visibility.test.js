@@ -116,3 +116,44 @@ test('kalender frontend mencocokkan guru dan tanggal secara ternormalisasi', () 
   assert.match(frontend, /attendanceTeacherKey\(a\.guru\) !== selectedGuruKey/);
   assert.match(frontend, /attendanceDateKey\(a\.date\)\.slice\(0, 7\) === month/);
 });
+
+
+test('form tambah/edit manual memakai daftar guru gabungan dan mempertahankan guru_id', () => {
+  const populate = section(frontend, 'function populateEditAttendanceTeacherOptionsV65', 'window.openEditAbsen = function(recordId)');
+  assert.match(populate, /getUniqueAbsensiGurus\(\)/);
+  assert.match(populate, /data-guru-id=/);
+  assert.match(populate, /selectedRecord\.guru_id/);
+  assert.match(populate, /candidates\.length === 1/);
+
+  const open = section(frontend, 'window.openEditAbsen = function(recordId)', 'window.closeEditAbsen');
+  assert.match(open, /populateEditAttendanceTeacherOptionsV65\(existingRecord\)/);
+  assert.match(open, /canManageGuruAttendanceV65\(\)/);
+
+  const save = section(frontend, 'window.saveEditAbsen = async function()', 'window.deleteAbsenFromDetail');
+  assert.match(save, /selectedGuruOption\.dataset\.guruName/);
+  assert.match(save, /selectedGuruOption\.dataset\.guruId/);
+  assert.match(save, /guru_id: guruId/);
+});
+
+test('tambah, edit, dan hapus kehadiran manual hanya tersedia untuk Bendahara', () => {
+  assert.match(frontend, /function canManageGuruAttendanceV65\(\)[\s\S]*?=== 'bendahara'/);
+  const detail = section(frontend, 'window.showKalenderDetail = function(dateStr)', 'window.closeKalenderDetail');
+  assert.match(detail, /addManualButton\.classList\.toggle\('is-hidden', !canManageAttendance\)/);
+  assert.match(detail, /const actionButtons = canManageAttendance/);
+
+  for (const marker of [
+    'window.openEditAbsen = function(recordId)',
+    'window.saveEditAbsen = async function()',
+    'window.deleteAbsenFromDetail = async function(recordId)',
+    'window.deleteAbsenFromModal = async function()'
+  ]) {
+    const start = frontend.indexOf(marker);
+    assert.notEqual(start, -1, 'fungsi ditemukan: ' + marker);
+    const next = frontend.indexOf('\nwindow.', start + marker.length);
+    const body = frontend.slice(start, next < 0 ? frontend.length : next);
+    assert.match(body, /canManageGuruAttendanceV65\(\)/);
+  }
+
+  const history = section(frontend, 'function renderHistoryList(histData)', 'function updateReportChildList()');
+  assert.match(history, /r\.isGuruAbsen && historyRole !== 'bendahara'/);
+});
