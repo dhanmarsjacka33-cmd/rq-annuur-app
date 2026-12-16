@@ -20,7 +20,11 @@
       .trim();
     const words = s ? s.split(' ') : [];
     if (words[0] === 'm') words[0] = 'muhammad';
-    return words.join(' ');
+    const normalized = words.join(' ');
+    if (normalized === 'al hazyf yusuf firdaus' || normalized === 'alhazyf yusuf firdaus') {
+      return 'alhazyf yusuf firdaus';
+    }
+    return normalized;
   }
 
   function contextLabel(context) {
