@@ -46,8 +46,8 @@ function identityNormalizeStudentKeyV56(name, unit, kelas) {
   // Alias yang sudah dikonfirmasi pemilik data. Tidak memakai fuzzy matching:
   // hanya dua pasangan ejaan eksplisit ini yang disatukan.
   var confirmedAliases = {
-    'al hazyf yusuf firdaus': 'al hazyf yusuf firdaus',
-    'alhazyf yusuf firdaus': 'al hazyf yusuf firdaus',
+    'al hazyf yusuf firdaus': 'alhazyf yusuf firdaus',
+    'alhazyf yusuf firdaus': 'alhazyf yusuf firdaus',
     'muhammad abidzar al ghifari': 'muhammad abidzar al ghifari',
     'muhammad abidzar alghifari': 'muhammad abidzar al ghifari'
   };
@@ -3558,7 +3558,7 @@ function identityConfirmedContextsV58() {
     'adhinata prasetya azhari': ['paudqu|b', 'tkq|b'],
     'adhitama prasetya azhari': ['paudqu|b', 'tkq|b'],
     'alesha mehrunisa wasifa': ['paudqu|a', 'tkq|a'],
-    'al hazyf yusuf firdaus': ['tpq|b'],
+    'alhazyf yusuf firdaus': ['tpq|b'],
     'ali al uraidhy': ['bimbel|calistung', 'paudqu|b', 'tkq|b'],
     'arthiara nadeera aura rizky': ['tpq|c'],
     'muhammad abidzar al ghifari': ['paudqu|a', 'tkq|a'],
