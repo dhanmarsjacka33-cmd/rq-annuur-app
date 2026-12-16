@@ -77,6 +77,7 @@ function buildAlhazyfCanonicalNamePlanV74_() {
         contextsJson: contextJsonIndex < 0 ? '' : String(row[contextJsonIndex] || '').trim()
       };
       item.matches = alhazyfNameKeyV74_(item.name) === targetKey;
+      item.hasContext = !!item.unit || !!item.kelas;
       item.context = item.unit && item.kelas
         ? item.unit.toLowerCase() + '|' + item.kelas.toLowerCase()
         : '';
@@ -106,7 +107,7 @@ function buildAlhazyfCanonicalNamePlanV74_() {
   var targetId = masterIds.length === 1 ? masterIds[0] : '';
 
   masterRows.forEach(function(row) {
-    if (row.context && row.context !== allowedContext) {
+    if (row.hasContext && row.context !== allowedContext) {
       blockers.push({ sheet: row.sheetName, row: row.rowNumber, reason: 'KONTEKS_MASTER_DI_LUAR_TPQ_B', context: row.context });
     }
     if (row.contextsJson) {
@@ -161,7 +162,7 @@ function buildAlhazyfCanonicalNamePlanV74_() {
   }
 
   (sheets.Data && sheets.Data.rows || []).filter(function(r) { return r.matches; }).forEach(function(row) {
-    if (row.context && row.context !== allowedContext) {
+    if (row.hasContext && row.context !== allowedContext) {
       blockers.push({ sheet: row.sheetName, row: row.rowNumber, reason: 'RIWAYAT_DI_LUAR_TPQ_B', context: row.context });
     } else if (row.id === targetId || row.context === allowedContext) {
       addChange(row, 'ID_COCOK_ATAU_KONTEKS_TPQ_B');
@@ -171,7 +172,7 @@ function buildAlhazyfCanonicalNamePlanV74_() {
   });
 
   (sheets.KeuanganSantri && sheets.KeuanganSantri.rows || []).filter(function(r) { return r.matches; }).forEach(function(row) {
-    if (row.context && row.context !== allowedContext) {
+    if (row.hasContext && row.context !== allowedContext) {
       blockers.push({ sheet: row.sheetName, row: row.rowNumber, reason: 'TRANSAKSI_DI_LUAR_TPQ_B', context: row.context });
     } else if (row.id === targetId || row.context === allowedContext) {
       addChange(row, 'ID_COCOK_ATAU_KONTEKS_TPQ_B');
