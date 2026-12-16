@@ -26,7 +26,8 @@ function normalizeName(value) {
 test('alias santri yang dikonfirmasi digabungkan secara eksplisit tanpa fuzzy matching', () => {
   const code = section(backend, 'function identityNormalizeStudentKeyV56', 'function identityNormalizeTeacherKeyV56');
   const identity = new Function('securityNormalizeNameV55', code + '; return identityNormalizeStudentKeyV56;')(normalizeName);
-  assert.equal(identity('AL-HAZYF YUSUF FIRDAUS'), identity('Alhazyf Yusuf Firdaus'));
+  assert.equal(identity('AL-HAZYF YUSUF FIRDAUS'), 'alhazyf yusuf firdaus');
+  assert.equal(identity('Alhazyf Yusuf Firdaus'), 'alhazyf yusuf firdaus');
   assert.equal(identity('MUHAMMAD ABIDZAR AL-GHIFARI'), identity('Muhammad Abidzar Alghifari'));
   assert.notEqual(identity('Adhinata Prasetya Azhari'), identity('Adhitama Prasetya Azhari'));
   assert.notEqual(identity('Muhammad Arkan Al-Buchory'), identity('Muhammad Arkan Albuchory'));
@@ -42,7 +43,7 @@ test('konfirmasi identitas lintas konteks mencakup semua keputusan eksplisit pen
   assert.deepEqual(confirmed['ali al uraidhy'], ['bimbel|calistung', 'paudqu|b', 'tkq|b']);
   assert.deepEqual(confirmed['arthiara nadeera aura rizky'], ['tpq|c']);
   assert.deepEqual(confirmed['alesha mehrunisa wasifa'], ['paudqu|a', 'tkq|a']);
-  assert.deepEqual(confirmed['al hazyf yusuf firdaus'], ['tpq|b']);
+  assert.deepEqual(confirmed['alhazyf yusuf firdaus'], ['tpq|b']);
   assert.deepEqual(confirmed['muhammad abidzar al ghifari'], ['paudqu|a', 'tkq|a']);
 });
 
