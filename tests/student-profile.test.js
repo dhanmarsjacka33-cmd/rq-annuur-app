@@ -12,6 +12,21 @@ test('normalisasi nama menangani tanda baca, aksen, dan awalan M.', () => {
   assert.equal(normalizeName('Muhammad   Fulan'), 'muhammad fulan');
 });
 
+test('dua ejaan Alhazyf dipetakan ke profil dan nama baku yang sama', () => {
+  assert.equal(normalizeName('Al-Hazyf Yusuf Firdaus'), 'alhazyf yusuf firdaus');
+  assert.equal(normalizeName('Alhazyf Yusuf Firdaus'), 'alhazyf yusuf firdaus');
+  const profiles = buildProfiles([
+    { child_name: 'Al-Hazyf Yusuf Firdaus', unit: 'TPQ', kelas: 'B', type: '', student_id: 'STU_ALHAZYF' },
+    { child_name: 'Alhazyf Yusuf Firdaus', unit: 'TPQ', kelas: 'B', type: 'Setoran Jilid', student_id: 'STU_ALHAZYF' }
+  ]);
+  assert.equal(profiles.length, 1);
+  assert.equal(profiles[0].student_id, 'STU_ALHAZYF');
+  assert.equal(selectRows(profiles[0], [
+    { child_name: 'Al-Hazyf Yusuf Firdaus', unit: 'TPQ', kelas: 'B', type: 'Poin', student_id: 'STU_ALHAZYF' },
+    { child_name: 'Alhazyf Yusuf Firdaus', unit: 'TPQ', kelas: 'B', type: 'Poin', student_id: 'STU_ALHAZYF' }
+  ]).length, 2);
+});
+
 test('nama sama di kelas berbeda tidak digabung dengan riwayat tanpa student_id', () => {
   const profiles = buildProfiles([
     { child_name: 'Alya Putri', unit: 'TPQ', kelas: 'A', type: '' },
@@ -235,7 +250,7 @@ test('semua halaman memakai native document scrolling, bukan nested scroll conta
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.ok(serviceWorkerSource.includes("mutabaah-v2.8-consistent-points"));
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.9-alhazyf-canonical"));
   assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
   assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));
