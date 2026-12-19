@@ -3507,6 +3507,14 @@ function secureHandleRequestV55(e, method) {
         result = getAuditKeuangan({ limit: Math.min(200, Math.max(1, Number(payload.limit) || 100)) });
         break;
 
+      case 'getTpqGrades':
+        result = getTpqGradesV1(payload, session);
+        break;
+
+      case 'saveTpqGrades':
+        result = saveTpqGradesV1(payload, session);
+        break;
+
       default:
         result = { error: 'UNKNOWN_ACTION', message: 'Tindakan tidak dikenal.' };
     }

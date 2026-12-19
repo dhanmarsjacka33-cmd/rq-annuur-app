@@ -1,0 +1,25 @@
+name: TPQ Academic Grades Tests
+
+on:
+  push:
+    paths:
+      - 'backend/TPQGrades.gs'
+      - 'docs/tpq-grades.js'
+      - 'tests/tpq-grades.test.js'
+      - '.github/workflows/tpq-grades-tests.yml'
+  pull_request:
+    paths:
+      - 'backend/TPQGrades.gs'
+      - 'docs/tpq-grades.js'
+      - 'tests/tpq-grades.test.js'
+      - '.github/workflows/tpq-grades-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tests/tpq-grades.test.js
