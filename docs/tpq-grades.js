@@ -132,6 +132,7 @@
       return;
     }
     if (saveButton) saveButton.disabled = true;
+    renderInputSubjects(null);
     showStatus(status, 'Memuat daftar santri TPQ…');
     select.innerHTML = '<option value="">Memuat…</option>';
     try {
@@ -246,6 +247,10 @@
   async function loadReportRoster() {
     var childSelect = byId('report-child');
     var period = reportPeriod();
+    selectedReportStudent = null;
+    byId('report-output').classList.add('is-hidden');
+    byId('raport-mutabaah-output').classList.remove('is-hidden');
+    byId('raport-tpq-output').classList.add('is-hidden');
     if (!childSelect || !window.gas || !window.gas.getTpqGrades) return;
     if (!validPeriod(period)) {
       childSelect.innerHTML = '<option value="">Periode belum valid</option>';
@@ -348,6 +353,15 @@
     });
     if (semester) semester.addEventListener('change', loadReportRoster);
     if (year) year.addEventListener('change', loadReportRoster);
+
+    var reportChild = byId('report-child');
+    if (reportChild) reportChild.addEventListener('change', function () {
+      if (unit.value !== 'TPQ') return;
+      selectedReportStudent = null;
+      byId('report-output').classList.add('is-hidden');
+      byId('raport-tpq-output').classList.add('is-hidden');
+      byId('raport-mutabaah-output').classList.remove('is-hidden');
+    });
 
     var generateButton = byId('generate-report-btn');
     if (generateButton) generateButton.addEventListener('click', function (event) {
