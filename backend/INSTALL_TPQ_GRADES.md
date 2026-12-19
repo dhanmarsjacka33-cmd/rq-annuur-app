@@ -22,7 +22,7 @@ Jangan mengganti router lama. Tambahkan dua case tersebut saja.
 
 ## Frontend
 
-Folder docs/ berisi perubahan GitHub Pages. File baru docs/tpq-grades.js dimuat setelah app.js; API helper, menu, tampilan input, dan tampilan rapor TPQ sudah dihubungkan. Service worker menggunakan cache baru agar modul baru dimuat.
+Folder docs/ berisi perubahan GitHub Pages. File baru docs/tpq-grades.js dimuat setelah app.js; API helper, menu, tampilan input, dan tampilan rapor TPQ sudah dihubungkan. Service worker juga memasukkan docs/tpq-grades.js ke daftar aset cache; mekanisme network-first tetap dipertahankan.
 
 ## Deploy GAS
 
