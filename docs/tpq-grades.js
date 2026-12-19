@@ -295,6 +295,9 @@
       classSelect.innerHTML = reportClassOriginalHtml;
       reportClassOriginalHtml = null;
     }
+    if (!isTpq && typeof window.updateReportChildList === 'function') {
+      window.updateReportChildList();
+    }
   }
 
   function renderTpcRows(targetId, group, grades) {
