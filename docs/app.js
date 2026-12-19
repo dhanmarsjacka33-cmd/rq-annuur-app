@@ -40,7 +40,8 @@ window.openMenuSheet = function() {
     { id: 'open-bendahara', icon: '💰', label: 'Penggajian', roles: ['bendahara'] },
     { id: 'open-fotoupload', icon: '📸', label: 'Foto & Pencapaian', roles: ['bendahara'] },
     { id: 'open-audit', icon: '🔍', label: 'Audit Keuangan', roles: ['bendahara'] },
-    { id: 'open-profile', icon: '👤', label: 'Profil Santri', roles: ['bendahara', 'wali'] }
+    { id: 'open-profile', icon: '👤', label: 'Profil Santri', roles: ['bendahara', 'wali'] },
+    { id: 'open-nilai-tpq', icon: '📝', label: 'Nilai TPQ', roles: ['guru', 'bendahara'] }
   ];
 
   menus.forEach(m => {
