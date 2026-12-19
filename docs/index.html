@@ -208,6 +208,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     color: #FFD166 !important;
 }
 
+.tpq-raport-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:12px;margin:14px 0 18px}
+.tpq-raport-meta div{display:flex;gap:7px;min-width:0}.tpq-raport-meta span{font-weight:700;white-space:nowrap;color:#536774}.tpq-raport-meta strong{font-weight:800;color:#1d3442;overflow-wrap:anywhere}
+.tpq-raport-group{background:#f6a64a;color:#513b25;text-align:center;font-weight:800;font-size:12px;padding:9px 8px;margin:12px 0 0}
+.tpq-raport-table{width:100%;border-collapse:collapse;font-size:12px}
+.tpq-raport-table td{border:1px solid #6f7b82;padding:8px 9px;color:#263943}.tpq-raport-table td:last-child{text-align:center;font-weight:800;width:34%}
+.tpq-raport-signatures{display:grid;grid-template-columns:1fr 1fr;gap:22px;text-align:center;font-size:11px;font-weight:700;margin:28px 0 16px;color:#435662}
+.tpq-raport-sign-line{border-bottom:1.5px solid #66747c;height:45px;margin:0 12px 6px}
+.tpq-raport-legend{background:#ffdcba;border-radius:18px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:10px;font-weight:700;color:#5b4938}
+.tpq-raport-legend strong{grid-column:1/-1;margin-bottom:2px}
+.tpq-grade-subject{display:grid;grid-template-columns:minmax(0,1fr) 98px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border-soft)}
+.tpq-grade-subject label{font-size:12px;font-weight:800}
+.tpq-grade-score-wrap{display:flex;align-items:center;gap:6px}
+.tpq-grade-score{min-width:0;width:100%;padding:9px 7px;border:1.5px solid var(--border);border-radius:10px;background:var(--card);font-size:16px;text-align:center}
+.tpq-grade-letter{width:28px;flex:0 0 28px;text-align:center;font-size:12px;font-weight:900}
 @media print{body *{visibility:hidden}#raport-cetak,#raport-cetak *,#slip-gaji-printout,#slip-gaji-printout *{visibility:visible}#raport-cetak,#slip-gaji-printout{position:absolute;left:0;top:0;width:100%}.bottom-nav{display:none!important}@page{margin:10mm}}
 
 /* Penyempurnaan antarmuka: keterbacaan, area sentuh, dan layar kecil */
@@ -894,6 +908,7 @@ body {
     <button id="open-keu-santri"></button>
     <button id="open-kas"></button>
     <button id="open-penagihan"></button>
+    <button id="open-nilai-tpq"></button>
   </div>
   <section id="history-section" class="mt-8 pb-5">
     <div class="flex justify-between items-center mb-3">
@@ -1223,7 +1238,11 @@ body {
       <div><label class="block text-xs font-bold mb-1">Kelas</label><select id="report-kelas" class="field text-sm"></select></div>
     </div>
     <div><label class="block text-xs font-bold mb-1">Pilih Anak</label><select id="report-child" class="field text-sm"><option value="">Pilih murid...</option></select></div>
-    <div class="grid grid-cols-2 gap-3">
+    <div id="report-tpq-period-fields" class="grid grid-cols-2 gap-3 is-hidden">
+      <div><label class="block text-xs font-bold mb-1">Semester TPQ</label><select id="report-tpq-semester" class="field text-sm"><option value="1">1 (Satu)</option><option value="2">2 (Dua)</option></select></div>
+      <div><label class="block text-xs font-bold mb-1">Tahun Ajaran</label><input id="report-tpq-year" class="field text-sm" type="text" inputmode="numeric" placeholder="2026/2027"></div>
+    </div>
+    <div id="report-date-range" class="grid grid-cols-2 gap-3">
       <div><label class="block text-xs font-bold mb-1">Dari</label><input id="report-start" type="date" class="field text-sm"></div>
       <div><label class="block text-xs font-bold mb-1">Sampai</label><input id="report-end" type="date" class="field text-sm"></div>
     </div>
@@ -1235,6 +1254,7 @@ body {
   </div>
   <div id="report-output" class="mt-5 is-hidden">
     <div id="raport-cetak" class="rounded-3xl overflow-hidden shadow-xl" style="background:#fff">
+      <div id="raport-mutabaah-output">
       <div class="raport-header">
         <div style="position:relative;z-index:2">
           <div class="raport-mascot">🦉</div>
@@ -1301,6 +1321,33 @@ body {
           <div class="raport-ttd-box"><p>Wali Murid,</p><p class="raport-ttd-line">____________________</p></div>
         </div>
         <p class="raport-footer">🌟 Semangat terus belajar! 🌟<br>Barakallahu fiik 🤲</p>
+      </div>
+      </div>
+      <div id="raport-tpq-output" class="is-hidden" style="background:#fff;color:#243746;padding:24px;font-family:Arial,sans-serif">
+        <div style="text-align:center;border-bottom:3px solid #f6a64a;padding-bottom:12px;margin-bottom:14px">
+          <div style="font-size:28px">🕌</div>
+          <h2 style="font-size:20px;font-weight:800;letter-spacing:.04em;margin:4px 0">LAPORAN HASIL BELAJAR TPQ</h2>
+          <p style="font-size:12px;font-weight:700;color:#607582">RQ AN-NUUR</p>
+        </div>
+        <div class="tpq-raport-meta">
+          <div><span>Nama Santri</span><strong id="tpq-raport-name">—</strong></div>
+          <div><span>Kelas</span><strong id="tpq-raport-class">—</strong></div>
+          <div><span>Semester</span><strong id="tpq-raport-semester">—</strong></div>
+          <div><span>Tahun Ajaran</span><strong id="tpq-raport-year">—</strong></div>
+        </div>
+        <h3 class="tpq-raport-group">MATERI DASAR</h3>
+        <table class="tpq-raport-table"><tbody id="tpq-raport-basic-body"></tbody></table>
+        <h3 class="tpq-raport-group">HAFALAN</h3>
+        <table class="tpq-raport-table"><tbody id="tpq-raport-hafalan-body"></tbody></table>
+        <div class="tpq-raport-signatures">
+          <div>Guru Kelas<div class="tpq-raport-sign-line"></div></div>
+          <div>Orangtua/Wali<div class="tpq-raport-sign-line"></div></div>
+        </div>
+        <div class="tpq-raport-legend">
+          <strong>KETERANGAN:</strong>
+          <span>A = Sangat Baik</span><span>B = Baik</span>
+          <span>C = Cukup</span><span>D = Kurang</span>
+        </div>
       </div>
     </div>
   </div>
@@ -1622,6 +1669,28 @@ body {
   <button class="nav-item" onclick="window.openMenuSheet()"><i data-lucide="menu" width="22"></i><span>Menu</span></button>
 </nav>
 
+<!-- INPUT NILAI AKADEMIK TPQ -->
+<div id="modal-nilai-tpq" class="modal-scroll is-hidden" style="z-index:10001">
+  <div class="modal-card wide" style="margin-top:18px;margin-bottom:18px">
+    <div class="flex justify-between items-center gap-3 mb-3">
+      <div><h3 class="font-extrabold text-lg">📝 Nilai Akademik TPQ</h3><p class="text-xs" style="color:var(--text-muted)">Input angka 0–100, huruf rapor dihitung otomatis.</p></div>
+      <button type="button" id="tpq-grade-close" class="text-gray-400 text-2xl leading-none" aria-label="Tutup">✕</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <div><label class="block text-xs font-bold mb-1">Kelas TPQ</label><select id="tpq-grade-kelas" class="field text-sm"><option value="A">TPQ A</option><option value="B">TPQ B</option><option value="C">TPQ C</option></select></div>
+      <div><label class="block text-xs font-bold mb-1">Semester</label><select id="tpq-grade-semester" class="field text-sm"><option value="1">1 (Satu)</option><option value="2">2 (Dua)</option></select></div>
+    </div>
+    <div class="mt-2"><label class="block text-xs font-bold mb-1">Tahun Ajaran</label><input id="tpq-grade-year" class="field text-sm" type="text" inputmode="numeric" placeholder="2026/2027"></div>
+    <div class="mt-3"><label class="block text-xs font-bold mb-1">Pilih Santri</label><select id="tpq-grade-student" class="field text-sm"><option value="">Memuat daftar santri...</option></select></div>
+    <p id="tpq-grade-status" class="text-xs font-bold mt-2" style="color:var(--text-muted)" aria-live="polite"></p>
+    <div id="tpq-grade-inputs" class="mt-3 space-y-3"></div>
+    <div class="rounded-xl p-3 mt-3 text-xs" style="background:var(--border-soft);color:var(--text-muted)">
+      **Konversi nilai TPQ:** A = 90–100 · B = 70–89 · C = 50–69 · D = di bawah 50. Nilai kosong tidak mengubah nilai yang sudah tersimpan.
+    </div>
+    <button id="tpq-grade-save" type="button" class="w-full mt-4 rounded-xl py-3 text-sm font-extrabold text-white" style="background:#0f7fa1">💾 Simpan Nilai Santri</button>
+  </div>
+</div>
+
 <!-- MENU BOTTOM SHEET -->
 <div id="modal-menu-sheet" class="modal-scroll is-hidden" style="z-index:10000">
   <div class="modal-card" style="margin-top:auto; border-radius:24px 24px 0 0; max-width:100%; border-bottom-left-radius:0; border-bottom-right-radius:0; padding-bottom:24px;">
@@ -1655,6 +1724,7 @@ body {
 <script defer src="finance-integrity.js"></script>
 <script defer src="student-profile.js"></script>
 <script defer src="app.js"></script>
+<script defer src="tpq-grades.js"></script>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function() { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(reg) { return reg.update(); }).catch(function() {}); }); }</script>
 </body>
 </html>
