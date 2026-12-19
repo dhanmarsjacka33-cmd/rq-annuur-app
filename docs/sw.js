@@ -1,5 +1,5 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.8-consistent-points';
+const CACHE = 'mutabaah-v2.9-tpq-academic-grades';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './api.js',
   './finance-integrity.js',
   './student-profile.js',
+  './tpq-grades.js',
   './manifest.json'
 ];
 
