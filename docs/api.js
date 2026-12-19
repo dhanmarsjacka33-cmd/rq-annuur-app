@@ -95,7 +95,9 @@ window.gas = {
   updateAbsenGuru: function(p) { return gasCall('updateAbsenGuru', p); },
   getKalenderGuru: function(p) { return gasCall('getKalenderGuru', p); },
   getRekapGaji: function(p) { return gasCall('getRekapGaji', p); },
-  getAuditKeuangan: function(p) { return gasCall('getAuditKeuangan', p); }
+  getAuditKeuangan: function(p) { return gasCall('getAuditKeuangan', p); },
+  getTpqGrades: function(p) { return gasCall('getTpqGrades', p); },
+  saveTpqGrades: function(p) { return gasCall('saveTpqGrades', p); }
 };
 
 window.showLoading = function(text, percent) {
