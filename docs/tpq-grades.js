@@ -23,10 +23,11 @@
     return score >= 90 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D';
   }
 
-  window.TpqGradeTools = { subjects: subjects.slice(), toLetter: toLetter };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { subjects: subjects.slice(), toLetter: toLetter };
   }
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  window.TpqGradeTools = { subjects: subjects.slice(), toLetter: toLetter };
 
   function byId(id) { return document.getElementById(id); }
   function escapeHtml(value) {
@@ -273,6 +274,16 @@
     var classSelect = byId('report-kelas');
     if (periodFields) periodFields.classList.toggle('is-hidden', !isTpq);
     if (dateRange) dateRange.classList.toggle('is-hidden', isTpq);
+    if (isTpq) {
+      byId('report-output').classList.add('is-hidden');
+      byId('raport-mutabaah-output').classList.remove('is-hidden');
+      byId('raport-tpq-output').classList.add('is-hidden');
+      selectedReportStudent = null;
+    } else {
+      byId('raport-mutabaah-output').classList.remove('is-hidden');
+      byId('raport-tpq-output').classList.add('is-hidden');
+      selectedReportStudent = null;
+    }
     if (!classSelect) return;
     if (isTpq) {
       if (reportClassOriginalHtml === null) reportClassOriginalHtml = classSelect.innerHTML;
