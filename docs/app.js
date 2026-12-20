@@ -1665,7 +1665,7 @@ document.getElementById('points-form').addEventListener('submit', async function
   if (bulk === 'selected') {
     chList = Array.from(document.querySelectorAll('.point-child-check:checked')).map(function(x) { return x.value; });
   } else if (bulk === 'present') {
-    const allChildren = Array.from(new Set(records.filter(function(r) { return r.unit === u && r.kelas === k && r.child_name; }).map(function(r) { return r.child_name; })));
+    const allChildren = Array.from(new Set(records.filter(function(r) { return isStudentActiveV1(r) && r.unit === u && r.kelas === k; }).map(function(r) { return r.child_name; })));
     chList = allChildren.filter(function(c) {
       return records.some(function(r) { return r.type === 'Absensi' && r.child_name === c && r.date.startsWith(tDateStr) && r.attendance_status === 'Hadir'; });
     });
@@ -4101,9 +4101,15 @@ function updateManageListsAndDropdowns() {
     });
     return;
   }
-  const rows = records.filter(function(row) { return isStudentMasterRecordV1(row) && row.unit === unit && row.kelas === kelas; });
+  const contextRows = records.filter(function(row) {
+    return !String(row.type || '').trim() &&
+      !String(row.attendance_type || '').trim() &&
+      !String(row.attendance_status || '').trim() &&
+      row.unit === unit && row.kelas === kelas;
+  });
+  const rows = contextRows.filter(isStudentMasterRecordV1);
   const teachers = new Map();
-  rows.filter(function(row) { return row.guru; }).forEach(function(row) {
+  contextRows.filter(function(row) { return row.guru; }).forEach(function(row) {
     const name = normalizeName(row.guru);
     if (!teachers.has(name)) teachers.set(name, []);
     teachers.get(name).push(row.__backendId);
@@ -4805,7 +4811,7 @@ async function openQuickPoint() {
 
   // Daftar dan angka Poin Cepat memakai profil identitas yang sama dengan Profil Santri.
   const masterRows = records.filter(function(r) { return isStudentActiveV1(r); });
-  const sourceRows = masterRows.length ? masterRows : records.filter(function(r) { return r.child_name && r.unit; });
+  const sourceRows = masterRows;
   const qpProfiles = window.StudentProfileTools
     ? window.StudentProfileTools.buildProfiles(masterRows, null, studentIdentityContexts)
     : [];
@@ -5409,7 +5415,9 @@ function updateNameDropdown(prefix, type) {
   
   const activeStudentOnly = type === 'child' && ['mutabaah', 'bimbel'].indexOf(prefix) > -1;
   let rawValues = records.filter(function(r) {
-    const isMaster = isStudentMasterRecordV1(r);
+    const isMaster = !String(r.type || '').trim() &&
+      !String(r.attendance_type || '').trim() &&
+      !String(r.attendance_status || '').trim();
     return isMaster && (!activeStudentOnly || isStudentActiveV1(r)) &&
       r.unit === unit && r.kelas === kelas && r[key] && r[key].trim();
   }).map(function(r) { return r[key]; });
