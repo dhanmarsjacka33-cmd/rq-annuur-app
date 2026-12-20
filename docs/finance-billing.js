@@ -79,6 +79,10 @@
         };
       }).filter(function (item) {
         return ['aktif', 'nonaktif'].indexOf(item.status) > -1 && !!item.date;
+      }).filter(function(item, index, all) {
+        return all.findIndex(function(other) {
+          return other.status === item.status && other.date === item.date;
+        }) === index;
       }).sort(function (a, b) {
         return a.date.localeCompare(b.date);
       });
