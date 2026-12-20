@@ -1958,7 +1958,7 @@ function checkAndInitSheets() {
     // Kolom identitas hanya ditambahkan di ujung; data akun lama tidak ditimpa.
     initSheet(ss, 'Akun', ['Username','Password','Role','Nama_Terkait','Nomor_WA','guru_id','student_ids']);
   }
-  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id']);
+  initSheet(ss, 'Data', ['child_name','unit','kelas','guru','type','jilid_number','page_from','surah_number','ayat_count','fluency_stars','date','status','juz','tilawah_surah','tilawah_ayat','attendance_type','attendance_status','subject','points','points_note','points_rule_name','points_rule_active','latitude','longitude','status_geofence','record_id','student_id','guru_id','student_status','student_status_history']);
   initSheet(ss, 'KeuanganSantri', [
     'record_id',
     'date',
@@ -2647,6 +2647,17 @@ function updateSheetData(sheetName, record) {
   const ss = SpreadsheetApp.openByUrl(SHEET_URL);
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return false;
+  if (sheetName === 'Data') {
+    var currentHeaders = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0]
+      .map(function(header) { return String(header || '').trim(); });
+    ['student_status', 'student_status_history'].forEach(function(header) {
+      if (currentHeaders.indexOf(header) === -1) {
+        var nextColumn = sheet.getLastColumn() + 1;
+        sheet.getRange(1, nextColumn).setValue(header);
+        currentHeaders.push(header);
+      }
+    });
+  }
   record = identityAttachIdsV56(sheetName, record, identityBuildLookupMapsV56(ss));
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const targetId = record.record_id || record.__backendId;
