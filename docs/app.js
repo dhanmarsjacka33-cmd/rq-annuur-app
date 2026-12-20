@@ -428,7 +428,7 @@ function renderIuran1Tahun(childName, recordsKeuArr, isDark, unit, kelas) {
     const parseYM = function(str) {
       let m = -1, y = -1;
       months.forEach(function(mn, idx) { if (str.includes(mn.toLowerCase())) m = idx; });
-      const ym = str.match(/\\d{4}/);
+      const ym = str.match(/\d{4}/);
       if (ym) y = parseInt(ym[0]);
       return (m !== -1 && y !== -1) ? (y * 12 + m) : null;
     };
