@@ -235,8 +235,16 @@
     });
   }
 
+  function formatDisplayName(value) {
+    const normalized = normalizeName(value);
+    return normalized.split(' ').filter(Boolean).map(function(word) {
+      return word.charAt(0).toLocaleUpperCase('id-ID') + word.slice(1);
+    }).join(' ');
+  }
+
   return {
     normalizeName: normalizeName,
+    formatDisplayName: formatDisplayName,
     buildProfiles: buildProfiles,
     matchesProfile: matchesProfile,
     selectRows: selectRows,
