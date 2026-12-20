@@ -110,7 +110,10 @@
     });
     history.sort(function (a, b) { return a.date.localeCompare(b.date); });
 
-    let status = text(rows[0].student_status).toLowerCase() === 'nonaktif' ? 'nonaktif' : 'aktif';
+    const legacyInactive = rows.some(function(row) {
+      return ['nonaktif', 'inactive', 'arsip'].indexOf(text(row.student_status).toLowerCase()) > -1;
+    });
+    let status = legacyInactive ? 'nonaktif' : 'aktif';
     if (history.length) status = history[history.length - 1].status;
 
     const latestInactive = history.filter(function (item) {
@@ -210,8 +213,16 @@
     }).join(' ');
   }
 
+  function findEnrollmentDate(dataRows, childName, unit, kelas) {
+    return matchingMasterRows(dataRows, childName, unit, kelas)
+      .map(function(row) { return dateKey(row.date); })
+      .filter(Boolean)
+      .sort()[0] || '';
+  }
+
   return {
     dateKey: dateKey,
+    findEnrollmentDate: findEnrollmentDate,
     isMasterRow: isMasterRow,
     matchingMasterRows: matchingMasterRows,
     parseStatusHistory: parseStatusHistory,
