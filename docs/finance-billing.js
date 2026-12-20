@@ -15,7 +15,7 @@
   }
 
   function norm(value) {
-    return text(value).normalize('NFKC').replace(/\\s+/g, ' ').toLowerCase();
+    return text(value).normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
   }
 
   function validDateParts(year, month, day) {
@@ -33,13 +33,13 @@
     const raw = text(value);
     if (!raw) return '';
 
-    const iso = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (iso) {
       const year = Number(iso[1]), month = Number(iso[2]), day = Number(iso[3]);
       return validDateParts(year, month, day) ? iso[1] + '-' + iso[2] + '-' + iso[3] : '';
     }
 
-    const local = raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})$/);
+    const local = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
     if (local) {
       const day = Number(local[1]), month = Number(local[2]), year = Number(local[3]);
       if (!validDateParts(year, month, day)) return '';
