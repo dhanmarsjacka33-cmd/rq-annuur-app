@@ -1,7 +1,7 @@
 /* ==========================================================
-   RQ AN-NUUR — ATURAN AWAL TAGIHAN SPP
-   Tanggal mulai belajar dibaca dari baris master santri di Data.
-   Baris absensi/riwayat tidak pernah dipakai sebagai tanggal masuk.
+   RQ AN-NUUR — ATURAN TAGIHAN & STATUS PENDAFTARAN SANTRI
+   Tanggal masuk dan riwayat aktif/nonaktif dibaca dari baris
+   master Data per lembaga/kelas. Baris absensi/riwayat diabaikan.
    ========================================================== */
 (function (root, factory) {
   const api = factory();
@@ -55,30 +55,78 @@
       String(parsed.getDate()).padStart(2, '0');
   }
 
-  function findEnrollmentDate(dataRows, childName, unit, kelas) {
-    const wantedName = norm(childName);
-    const wantedUnit = norm(unit);
-    const wantedClass = norm(kelas);
-    if (!wantedName) return '';
-
-    const dates = (Array.isArray(dataRows) ? dataRows : []).filter(function (row) {
-      if (!row || norm(row.child_name) !== wantedName) return false;
-      if (wantedUnit && norm(row.unit) !== wantedUnit) return false;
-      if (wantedClass && norm(row.kelas) !== wantedClass) return false;
-
-      // Hanya baris master pendaftaran. Baris setoran, poin, dan absensi
-      // tidak boleh menggeser tanggal mulai belajar.
-      return !text(row.type) &&
-        !text(row.attendance_type) &&
-        !text(row.attendance_status);
-    }).map(function (row) {
-      return dateKey(row.date);
-    }).filter(Boolean).sort();
-
-    return dates.length ? dates[0] : '';
+  function isMasterRow(row, childName, unit, kelas) {
+    if (!row || text(row.type) || text(row.attendance_type) || text(row.attendance_status)) return false;
+    if (!text(row.child_name) || !text(row.unit) || !text(row.kelas)) return false;
+    if (childName && norm(row.child_name) !== norm(childName)) return false;
+    if (unit && norm(row.unit) !== norm(unit)) return false;
+    if (kelas && norm(row.kelas) !== norm(kelas)) return false;
+    return true;
   }
 
-  function getBillingWindow(today, enrollmentDate) {
+  function matchingMasterRows(dataRows, childName, unit, kelas) {
+    return (Array.isArray(dataRows) ? dataRows : []).filter(function (row) {
+      return isMasterRow(row, childName, unit, kelas);
+    });
+  }
+
+  function parseStatusHistory(value) {
+    if (Array.isArray(value)) {
+      return value.map(function (item) {
+        return {
+          status: text(item && item.status).toLowerCase(),
+          date: dateKey(item && item.date)
+        };
+      }).filter(function (item) {
+        return ['aktif', 'nonaktif'].indexOf(item.status) > -1 && !!item.date;
+      }).sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+    }
+
+    const raw = text(value);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parseStatusHistory(parsed) : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function getStudentState(dataRows, childName, unit, kelas) {
+    const rows = matchingMasterRows(dataRows, childName, unit, kelas);
+    if (!rows.length) {
+      return { status: 'aktif', enrollmentDate: '', statusHistory: [], lastInactiveDate: '', found: false };
+    }
+
+    const enrollmentDates = rows.map(function (row) { return dateKey(row.date); })
+      .filter(Boolean).sort();
+    const history = [];
+    rows.forEach(function (row) {
+      parseStatusHistory(row.student_status_history).forEach(function (item) {
+        history.push(item);
+      });
+    });
+    history.sort(function (a, b) { return a.date.localeCompare(b.date); });
+
+    let status = text(rows[0].student_status).toLowerCase() === 'nonaktif' ? 'nonaktif' : 'aktif';
+    if (history.length) status = history[history.length - 1].status;
+
+    const latestInactive = history.filter(function (item) {
+      return item.status === 'nonaktif';
+    }).map(function (item) { return item.date; }).sort().pop() || '';
+
+    return {
+      status: status,
+      enrollmentDate: enrollmentDates[0] || '',
+      statusHistory: history,
+      lastInactiveDate: latestInactive,
+      found: true
+    };
+  }
+
+  function getBillingWindow(today, enrollmentDate, statusHistory, currentStatus) {
     const todayKey = dateKey(today) || dateKey(new Date());
     const todayParts = todayKey.split('-').map(Number);
     const year = todayParts[0];
@@ -86,25 +134,61 @@
     const currentAbs = year * 12 + monthIndex;
     const academicStartYear = monthIndex >= 6 ? year : year - 1;
     const academicStartAbs = academicStartYear * 12 + 6;
+    const academicStartDate = String(academicStartYear).padStart(4, '0') + '-07-01';
 
     const enrolledKey = dateKey(enrollmentDate);
     let firstBillableAbs = academicStartAbs;
+    let activeStart = academicStartDate;
     if (enrolledKey) {
       const enrolledParts = enrolledKey.split('-').map(Number);
       const enrollmentAbs = enrolledParts[0] * 12 + enrolledParts[1] - 1;
       firstBillableAbs = Math.max(academicStartAbs, enrollmentAbs);
+      activeStart = enrolledKey;
     }
+
+    let history = parseStatusHistory(statusHistory);
+    if (!history.length && String(currentStatus || '').trim().toLowerCase() === 'nonaktif') {
+      // Status nonaktif legacy tanpa tanggal historis: hentikan tagihan mulai bulan ini.
+      history = [{ status: 'nonaktif', date: todayKey }];
+    }
+
+    const intervals = [];
+    let activeFrom = activeStart;
+    history.forEach(function (event) {
+      if (event.date < activeStart || event.date > todayKey) return;
+      if (event.status === 'nonaktif') {
+        if (activeFrom) intervals.push({ start: activeFrom, end: event.date });
+        activeFrom = '';
+      } else if (event.status === 'aktif' && !activeFrom) {
+        activeFrom = event.date;
+      }
+    });
+    if (activeFrom) intervals.push({ start: activeFrom, end: todayKey });
 
     const months = [];
     for (let offset = 0; offset < 12; offset++) {
       const abs = academicStartAbs + offset;
+      const monthYear = Math.floor(abs / 12);
+      const monthNumber = abs % 12;
+      const monthStart = String(monthYear).padStart(4, '0') + '-' +
+        String(monthNumber + 1).padStart(2, '0') + '-01';
+      const nextMonth = new Date(monthYear, monthNumber + 1, 1);
+      const monthEndDate = new Date(nextMonth.getTime() - 86400000);
+      const monthEnd = dateKey(monthEndDate);
+      const overlapsActivePeriod = intervals.some(function (interval) {
+        return interval.start <= monthEnd && interval.end >= monthStart;
+      });
+      const beforeEnrollment = abs < firstBillableAbs;
+      const future = abs > currentAbs;
+      const billable = !beforeEnrollment && !future && overlapsActivePeriod;
       months.push({
-        year: Math.floor(abs / 12),
-        monthIndex: abs % 12,
+        year: monthYear,
+        monthIndex: monthNumber,
         abs: abs,
-        beforeEnrollment: abs < firstBillableAbs,
-        billable: abs >= firstBillableAbs && abs <= currentAbs,
-        future: abs > currentAbs
+        beforeEnrollment: beforeEnrollment,
+        billable: billable,
+        future: future,
+        inactiveGap: !beforeEnrollment && !future && !overlapsActivePeriod
       });
     }
 
@@ -113,13 +197,26 @@
       academicStartAbs: academicStartAbs,
       firstBillableAbs: firstBillableAbs,
       enrollmentDate: enrolledKey,
+      statusHistory: history,
+      intervals: intervals,
       months: months
     };
   }
 
+  function formatDisplayName(value) {
+    const words = text(value).replace(/\s+/g, ' ').toLowerCase().split(' ').filter(Boolean);
+    return words.map(function (word) {
+      return word.charAt(0).toLocaleUpperCase('id-ID') + word.slice(1);
+    }).join(' ');
+  }
+
   return {
     dateKey: dateKey,
-    findEnrollmentDate: findEnrollmentDate,
-    getBillingWindow: getBillingWindow
+    isMasterRow: isMasterRow,
+    matchingMasterRows: matchingMasterRows,
+    parseStatusHistory: parseStatusHistory,
+    getStudentState: getStudentState,
+    getBillingWindow: getBillingWindow,
+    formatDisplayName: formatDisplayName
   };
 });
