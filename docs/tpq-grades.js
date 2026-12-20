@@ -236,76 +236,56 @@
     if (saveButton) saveButton.addEventListener('click', saveInputGrades);
   }
 
-  function reportPeriod() {
+
+  function academicPeriod() {
     return {
-      kelas: byId('report-kelas').value,
-      semester: byId('report-tpq-semester').value,
-      tahun_ajaran: byId('report-tpq-year').value.trim()
+      kelas: byId('tpq-academic-kelas').value,
+      semester: byId('tpq-academic-semester-select').value,
+      tahun_ajaran: byId('tpq-academic-year-input').value.trim()
     };
   }
 
-  async function loadReportRoster() {
-    var childSelect = byId('report-child');
-    var period = reportPeriod();
-    selectedReportStudent = null;
-    byId('report-output').classList.add('is-hidden');
-    byId('raport-mutabaah-output').classList.remove('is-hidden');
-    byId('raport-tpq-output').classList.add('is-hidden');
-    if (!childSelect || !window.gas || !window.gas.getTpqGrades) return;
+  var selectedAcademicStudent = null;
+
+  function hideAcademicOutput() {
+    var output = byId('tpq-academic-report-output');
+    if (output) output.classList.add('is-hidden');
+    selectedAcademicStudent = null;
+  }
+
+  async function loadAcademicRoster() {
+    var select = byId('tpq-academic-student');
+    var period = academicPeriod();
+    hideAcademicOutput();
+    if (!select || !window.gas || !window.gas.getTpqGrades) return;
     if (!validPeriod(period)) {
-      childSelect.innerHTML = '<option value="">Periode belum valid</option>';
+      select.innerHTML = '<option value="">Periode belum valid</option>';
+      showStatus('tpq-report-status', 'Periksa kelas, semester, dan tahun ajaran (contoh 2026/2027).', true);
       return;
     }
-    childSelect.innerHTML = '<option value="">Memuat santri…</option>';
+    select.innerHTML = '<option value="">Memuat daftar santri…</option>';
+    showStatus('tpq-report-status', 'Memuat daftar santri TPQ…');
     try {
       var result = await window.gas.getTpqGrades(period);
       if (!result || !result.success) throw new Error(apiError(result));
-      childSelect.innerHTML = '<option value="">Pilih santri…</option>' + result.students.map(function (student) {
+      select.innerHTML = '<option value="">Pilih santri…</option>' + result.students.map(function (student) {
         return '<option value="' + escapeHtml(student.student_id) + '">' + escapeHtml(student.nama) + '</option>';
       }).join('');
       if (!result.students.length) {
-        childSelect.innerHTML = '<option value="">Tidak ada santri terverifikasi di kelas ini</option>';
+        select.innerHTML = '<option value="">Tidak ada santri terverifikasi di kelas ini</option>';
       }
+      var warnings = [];
+      if (result.excludedWithoutStudentId) warnings.push(result.excludedWithoutStudentId + ' santri tanpa student_id');
+      if (result.excludedUnverifiedIdentity) warnings.push(result.excludedUnverifiedIdentity + ' identitas belum terverifikasi');
+      showStatus('tpq-report-status', result.students.length + ' santri terverifikasi.' +
+        (warnings.length ? ' Tidak ditampilkan: ' + warnings.join(', ') + '. Minta Bendahara memeriksa identitas.' : ''));
     } catch (error) {
-      childSelect.innerHTML = '<option value="">Daftar santri tidak tersedia</option>';
-      showStatus('tpq-grade-status', error.message, true);
+      select.innerHTML = '<option value="">Daftar santri gagal dimuat</option>';
+      showStatus('tpq-report-status', error.message || 'Gagal memuat daftar santri.', true);
     }
   }
 
-  function setReportMode() {
-    var isTpq = byId('report-unit').value === 'TPQ';
-    var periodFields = byId('report-tpq-period-fields');
-    var dateRange = byId('report-date-range');
-    var classSelect = byId('report-kelas');
-    if (periodFields) periodFields.classList.toggle('is-hidden', !isTpq);
-    if (dateRange) dateRange.classList.toggle('is-hidden', isTpq);
-    if (isTpq) {
-      byId('report-output').classList.add('is-hidden');
-      byId('raport-mutabaah-output').classList.remove('is-hidden');
-      byId('raport-tpq-output').classList.add('is-hidden');
-      selectedReportStudent = null;
-    } else {
-      byId('raport-mutabaah-output').classList.remove('is-hidden');
-      byId('raport-tpq-output').classList.add('is-hidden');
-      selectedReportStudent = null;
-    }
-    if (!classSelect) return;
-    if (isTpq) {
-      if (reportClassOriginalHtml === null) reportClassOriginalHtml = classSelect.innerHTML;
-      classSelect.innerHTML = '<option value="A">A</option><option value="B">B</option><option value="C">C</option>';
-      if (!['A', 'B', 'C'].includes(classSelect.value)) classSelect.value = 'A';
-      if (!byId('report-tpq-year').value) byId('report-tpq-year').value = defaultAcademicYear();
-      loadReportRoster();
-    } else if (reportClassOriginalHtml !== null) {
-      classSelect.innerHTML = reportClassOriginalHtml;
-      reportClassOriginalHtml = null;
-    }
-    if (!isTpq && typeof window.updateReportChildList === 'function') {
-      window.updateReportChildList();
-    }
-  }
-
-  function renderTpcRows(targetId, group, grades) {
+  function renderAcademicRows(targetId, group, grades) {
     var target = byId(targetId);
     if (!target) return;
     target.innerHTML = subjects.filter(function (subject) { return subject.group === group; }).map(function (subject) {
@@ -315,93 +295,93 @@
     }).join('');
   }
 
-  async function generateTpqReport() {
-    var studentId = byId('report-child').value;
-    var period = reportPeriod();
-    if (!validPeriod(period)) return notify('Periksa kelas, semester, dan tahun ajaran.', 'error');
-    if (!studentId) return notify('Pilih santri TPQ terlebih dahulu.', 'error');
-    notify('Memuat rapor TPQ…', 'info');
+  async function generateAcademicReport() {
+    var studentId = byId('tpq-academic-student').value;
+    var period = academicPeriod();
+    if (!validPeriod(period)) {
+      return showStatus('tpq-report-status', 'Periksa kelas, semester, dan tahun ajaran.', true);
+    }
+    if (!studentId) return showStatus('tpq-report-status', 'Pilih santri terlebih dahulu.', true);
+    var button = byId('generate-tpq-report-btn');
+    if (button) { button.disabled = true; button.textContent = 'Memuat rapor…'; }
+    showStatus('tpq-report-status', 'Memuat rapor akademik…');
     try {
       var result = await window.gas.getTpqGrades(Object.assign({}, period, { student_id: studentId }));
       if (!result || !result.success) throw new Error(apiError(result));
       var student = result.students && result.students[0];
       if (!student) throw new Error('Santri tidak ditemukan pada periode ini.');
-      selectedReportStudent = student;
-      byId('report-output').classList.remove('is-hidden');
-      byId('raport-mutabaah-output').classList.add('is-hidden');
-      byId('raport-tpq-output').classList.remove('is-hidden');
-      byId('tpq-raport-name').textContent = student.nama;
-      byId('tpq-raport-class').textContent = 'TPQ ' + period.kelas;
-      byId('tpq-raport-semester').textContent = period.semester === '1' ? '1 (SATU)' : '2 (DUA)';
-      byId('tpq-raport-year').textContent = period.tahun_ajaran;
-      renderTpcRows('tpq-raport-basic-body', 'Materi Dasar', student.nilai || {});
-      renderTpcRows('tpq-raport-hafalan-body', 'Hafalan', student.nilai || {});
-      notify('Rapor TPQ berhasil ditampilkan.', 'success');
+      selectedAcademicStudent = student;
+      byId('tpq-academic-name').textContent = student.nama;
+      byId('tpq-academic-class').textContent = 'TPQ ' + period.kelas;
+      byId('tpq-academic-semester').textContent = period.semester === '1' ? '1 (SATU)' : '2 (DUA)';
+      byId('tpq-academic-year').textContent = period.tahun_ajaran;
+      renderAcademicRows('tpq-academic-basic-body', 'Materi Dasar', student.nilai || {});
+      renderAcademicRows('tpq-academic-hafalan-body', 'Hafalan', student.nilai || {});
+      byId('tpq-academic-report-output').classList.remove('is-hidden');
+      showStatus('tpq-report-status', 'Rapor akademik berhasil ditampilkan.');
     } catch (error) {
-      notify(error.message || 'Rapor TPQ gagal dimuat.', 'error');
+      hideAcademicOutput();
+      showStatus('tpq-report-status', error.message || 'Rapor akademik gagal dimuat.', true);
+    } finally {
+      if (button) { button.disabled = false; button.textContent = '📄 Tampilkan Rapor'; }
     }
   }
 
-  function installReportHandlers() {
+  function downloadAcademicReport() {
+    if (!selectedAcademicStudent) {
+      return showStatus('tpq-report-status', 'Tampilkan rapor akademik terlebih dahulu.', true);
+    }
+    var button = byId('download-tpq-report-btn');
+    var original = button ? button.innerHTML : '';
+    if (button) { button.disabled = true; button.textContent = 'Memproses PDF…'; }
+    var safeName = String(selectedAcademicStudent.nama || 'Santri').replace(/[^a-z0-9_-]+/gi, '_');
+    var opt = {
+      margin: 0.35,
+      filename: 'Rapor_Akademik_TPQ_' + safeName + '.pdf',
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+    };
+    window.ensurePdfLibrary().then(function () {
+      return window.html2pdf().set(opt).from(byId('tpq-raport-cetak')).save();
+    }).catch(function (error) {
+      showStatus('tpq-report-status', 'Gagal mengunduh PDF: ' + error.message, true);
+    }).finally(function () {
+      if (button) { button.disabled = false; button.innerHTML = original; }
+    });
+  }
+
+  function bindAcademicReport() {
     var unit = byId('report-unit');
-    var classSelect = byId('report-kelas');
-    var semester = byId('report-tpq-semester');
-    var year = byId('report-tpq-year');
-    if (unit) unit.addEventListener('change', setReportMode);
-    if (classSelect) classSelect.addEventListener('change', function () {
-      if (unit.value === 'TPQ') loadReportRoster();
+    var panel = byId('tpq-academic-report-panel');
+    function syncPanel() {
+      var isTpq = !!unit && unit.value === 'TPQ';
+      if (panel) panel.classList.toggle('is-hidden', !isTpq);
+      if (!isTpq) {
+        hideAcademicOutput();
+        return;
+      }
+      if (!byId('tpq-academic-year-input').value) {
+        byId('tpq-academic-year-input').value = defaultAcademicYear();
+      }
+      loadAcademicRoster();
+    }
+    if (unit) unit.addEventListener('change', syncPanel);
+    ['tpq-academic-kelas', 'tpq-academic-semester-select', 'tpq-academic-year-input'].forEach(function (id) {
+      var field = byId(id);
+      if (field) field.addEventListener('change', loadAcademicRoster);
     });
-    if (semester) semester.addEventListener('change', loadReportRoster);
-    if (year) year.addEventListener('change', loadReportRoster);
-
-    var reportChild = byId('report-child');
-    if (reportChild) reportChild.addEventListener('change', function () {
-      if (unit.value !== 'TPQ') return;
-      selectedReportStudent = null;
-      byId('report-output').classList.add('is-hidden');
-      byId('raport-tpq-output').classList.add('is-hidden');
-      byId('raport-mutabaah-output').classList.remove('is-hidden');
-    });
-
-    var generateButton = byId('generate-report-btn');
-    if (generateButton) generateButton.addEventListener('click', function (event) {
-      if (unit.value !== 'TPQ') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      generateTpqReport();
-    }, true);
-
-    var downloadButton = byId('btn-download-raport');
-    if (downloadButton) downloadButton.addEventListener('click', function (event) {
-      if (unit.value !== 'TPQ') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!selectedReportStudent) return notify('Tampilkan rapor TPQ terlebih dahulu.', 'error');
-      var button = downloadButton;
-      var original = button.innerHTML;
-      button.disabled = true;
-      button.textContent = 'Memproses PDF…';
-      var opt = {
-        margin: 0.35,
-        filename: 'Raport_TPQ_' + selectedReportStudent.nama.replace(/\s+/g, '_') + '.pdf',
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
-      };
-      window.ensurePdfLibrary().then(function () {
-        return window.html2pdf().set(opt).from(byId('raport-cetak')).save();
-      }).catch(function (error) {
-        notify('Gagal mengunduh PDF: ' + error.message, 'error');
-      }).finally(function () {
-        button.disabled = false;
-        button.innerHTML = original;
-      });
-    }, true);
+    var studentSelect = byId('tpq-academic-student');
+    if (studentSelect) studentSelect.addEventListener('change', hideAcademicOutput);
+    var generateButton = byId('generate-tpq-report-btn');
+    if (generateButton) generateButton.addEventListener('click', generateAcademicReport);
+    var downloadButton = byId('download-tpq-report-btn');
+    if (downloadButton) downloadButton.addEventListener('click', downloadAcademicReport);
+    syncPanel();
   }
 
   document.addEventListener('DOMContentLoaded', function () {
     bindInputModal();
-    installReportHandlers();
-    setReportMode();
+    bindAcademicReport();
   });
 })();
