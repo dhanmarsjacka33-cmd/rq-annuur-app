@@ -11,6 +11,8 @@ on:
       - '.github/workflows/tpq-grades-tests.yml'
   pull_request:
     paths:
+      - 'docs/index.html'
+      - 'tests/tpq-report-separation.test.js'
       - 'backend/TPQGrades.gs'
       - 'docs/tpq-grades.js'
       - 'tests/tpq-grades.test.js'
