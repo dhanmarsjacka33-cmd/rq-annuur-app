@@ -64,7 +64,7 @@ test('pratinjau khusus Muhammad Arsha memeriksa semua sheet relevan dan tetap re
 test('skema identitas stabil tersedia untuk santri dan guru', () => {
   assert.match(backend, /initSheet\(ss, 'MasterSantri', \['student_id','nama','unit','kelas','status','contexts_json','created_at','updated_at'\]\)/);
   assert.match(backend, /initSheet\(ss, 'MasterGuru', \['guru_id','nama','nama_kunci','alias_json','status','created_at','updated_at'\]\)/);
-  assert.match(backend, /'student_id','guru_id'\]\);/);
+  assert.match(backend, /'student_id','guru_id','student_status','student_status_history'\]\);/);
   assert.match(backend, /'guru_id','sesi'/);
   assert.match(backend, /'student_ids'\]\);/);
 });
