@@ -1,0 +1,29 @@
+name: Finance Billing Start Date Tests
+
+on:
+  pull_request:
+    paths:
+      - 'docs/finance-billing.js'
+      - 'docs/app.js'
+      - 'tests/finance-billing.test.js'
+      - '.github/workflows/finance-billing-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/finance-billing.js'
+      - 'docs/app.js'
+      - 'tests/finance-billing.test.js'
+      - '.github/workflows/finance-billing-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test finance billing start-date rules
+        run: node --test tests/finance-billing.test.js
