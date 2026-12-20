@@ -241,3 +241,9 @@ test('service worker menggunakan cache baru dan memperbarui aset pada setiap kun
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));
   assert.ok(htmlSource.includes("return reg.update()"));
 });
+
+test('format nama baku adalah Title Case, bukan full kapital', () => {
+  const { formatDisplayName } = require('../docs/student-profile.js');
+  assert.equal(formatDisplayName('AHMAD FAUZAN'), 'Ahmad Fauzan');
+  assert.equal(formatDisplayName('  siti   AISYAH  '), 'Siti Aisyah');
+});
