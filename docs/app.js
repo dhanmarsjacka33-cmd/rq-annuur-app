@@ -117,13 +117,39 @@ function getLocalDateString() {
 
 function normalizeName(str) {
   if (!str) return '';
-  // Gunakan satu aturan kanonis yang juga dipakai modul Profil Santri.
   const normalized = window.StudentProfileTools
     ? window.StudentProfileTools.normalizeName(str)
     : String(str).trim().toLowerCase();
-  return normalized.split(' ').map(function (word) {
-    return word.charAt(0).toUpperCase() + word.slice(1);
-  }).join(' ');
+  return window.StudentProfileTools && window.StudentProfileTools.formatDisplayName
+    ? window.StudentProfileTools.formatDisplayName(normalized)
+    : normalized.split(' ').map(function(word) {
+        return word.charAt(0).toLocaleUpperCase('id-ID') + word.slice(1);
+      }).join(' ');
+}
+
+function isStudentMasterRecordV1(row) {
+  return !!row && !String(row.type || '').trim() &&
+    !String(row.attendance_type || '').trim() &&
+    !String(row.attendance_status || '').trim() &&
+    !!String(row.child_name || '').trim() && !!String(row.unit || '').trim() &&
+    !!String(row.kelas || '').trim();
+}
+
+function studentStateV1(name, unit, kelas) {
+  return window.FinanceBilling && typeof window.FinanceBilling.getStudentState === 'function'
+    ? window.FinanceBilling.getStudentState(records, name, unit, kelas)
+    : { status: 'aktif', statusHistory: [], enrollmentDate: '', lastInactiveDate: '', found: false };
+}
+
+function isStudentInactiveV1(row) {
+  if (!isStudentMasterRecordV1(row)) return false;
+  const status = String(row.student_status || '').trim().toLowerCase();
+  return studentStateV1(row.child_name, row.unit, row.kelas).status === 'nonaktif' ||
+    ['nonaktif', 'inactive', 'arsip'].indexOf(status) > -1;
+}
+
+function isStudentActiveV1(row) {
+  return isStudentMasterRecordV1(row) && !isStudentInactiveV1(row);
 }
 
 function formatStandardName(str) {
@@ -318,15 +344,16 @@ window.getTunggakan = function(childName, unit, financeRowsOverride, kelas) {
   const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const d = new Date();
   const billingModule = window.FinanceBilling;
-  const enrollmentDate = billingModule && typeof billingModule.findEnrollmentDate === 'function'
-    ? billingModule.findEnrollmentDate(records, childName, unit, kelas)
-    : '';
+  const studentState = billingModule && typeof billingModule.getStudentState === 'function'
+    ? billingModule.getStudentState(records, childName, unit, kelas)
+    : { status: 'aktif', enrollmentDate: '', statusHistory: [] };
+  const enrollmentDate = studentState.enrollmentDate || '';
   const fallbackMonth = d.getMonth();
   const fallbackYear = d.getFullYear();
   const fallbackStart = (fallbackMonth >= 6 ? fallbackYear : fallbackYear - 1) * 12 + 6;
   const billingWindow = billingModule && typeof billingModule.getBillingWindow === 'function'
-    ? billingModule.getBillingWindow(d, enrollmentDate)
-    : { currentAbs: fallbackYear * 12 + fallbackMonth, firstBillableAbs: fallbackStart };
+    ? billingModule.getBillingWindow(d, enrollmentDate, studentState.statusHistory, studentState.status)
+    : { currentAbs: fallbackYear * 12 + fallbackMonth, firstBillableAbs: fallbackStart, months: [] };
   const absCurrent = billingWindow.currentAbs;
   const startAbs = billingWindow.firstBillableAbs;
   const paidSPP = new Set();
@@ -360,10 +387,13 @@ window.getTunggakan = function(childName, unit, financeRowsOverride, kelas) {
     if (kat === 'Pelunasan Tagihan Tambahan') totalPelunasanTambahan += nom;
   });
 
+  const billableMonths = Array.isArray(billingWindow.months) && billingWindow.months.length
+    ? billingWindow.months.filter(function(month) { return month.billable; }).map(function(month) { return month.abs; })
+    : Array.from({ length: Math.max(0, absCurrent - startAbs + 1) }, function(_, index) { return startAbs + index; });
   const missingSPPMonths = [];
-  for (let i = startAbs; i <= absCurrent; i++) {
-    if (!paidSPP.has(i)) missingSPPMonths.push(months[i % 12] + ' ' + Math.floor(i / 12));
-  }
+  billableMonths.forEach(function(absMonth) {
+    if (!paidSPP.has(absMonth)) missingSPPMonths.push(months[absMonth % 12] + ' ' + Math.floor(absMonth / 12));
+  });
 
   let sppTotalHutang = 0;
   if (missingSPPMonths.length > 0) {
@@ -390,27 +420,33 @@ window.getTunggakan = function(childName, unit, financeRowsOverride, kelas) {
     const info = rincianTambahan.length > 0 ? ' (' + rincianTambahan.join(', ') + ')' : '';
     finalMissingArr.push('Tagihan Lainnya' + info);
   }
-  return { missing: finalMissingArr, total: finalTotalHutang, sppMissing: missingSPPMonths, sppTotal: sppTotalHutang, tambahanTotal: sisaTambahan };
+  return {
+    missing: finalMissingArr, total: finalTotalHutang,
+    sppMissing: missingSPPMonths, sppTotal: sppTotalHutang,
+    tambahanTotal: sisaTambahan, studentStatus: studentState.status || 'aktif',
+    lastInactiveDate: studentState.lastInactiveDate || ''
+  };
 };
 
 function renderIuran1Tahun(childName, recordsKeuArr, isDark, unit, kelas) {
   const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const d = new Date();
   const billingModule = window.FinanceBilling;
-  const enrollmentDate = billingModule && typeof billingModule.findEnrollmentDate === 'function'
-    ? billingModule.findEnrollmentDate(records, childName, unit, kelas)
-    : '';
+  const studentState = billingModule && typeof billingModule.getStudentState === 'function'
+    ? billingModule.getStudentState(records, childName, unit, kelas)
+    : { status: 'aktif', enrollmentDate: '', statusHistory: [] };
+  const enrollmentDate = studentState.enrollmentDate || '';
   const fallbackMonth = d.getMonth();
   const fallbackYear = d.getFullYear();
   const fallbackStart = (fallbackMonth >= 6 ? fallbackYear : fallbackYear - 1) * 12 + 6;
   const billingWindow = billingModule && typeof billingModule.getBillingWindow === 'function'
-    ? billingModule.getBillingWindow(d, enrollmentDate)
+    ? billingModule.getBillingWindow(d, enrollmentDate, studentState.statusHistory, studentState.status)
     : {
         currentAbs: fallbackYear * 12 + fallbackMonth,
         firstBillableAbs: fallbackStart,
         months: Array.from({ length: 12 }, function(_, i) {
           const abs = fallbackStart + i;
-          return { year: Math.floor(abs / 12), monthIndex: abs % 12, abs: abs };
+          return { year: Math.floor(abs / 12), monthIndex: abs % 12, abs: abs, billable: abs <= fallbackYear * 12 + fallbackMonth, beforeEnrollment: false, future: abs > fallbackYear * 12 + fallbackMonth, inactiveGap: false };
         })
       };
   const targetMonths = billingWindow.months.map(function(month) {
@@ -440,24 +476,28 @@ function renderIuran1Tahun(childName, recordsKeuArr, isDark, unit, kelas) {
   let html = '<div class="grid grid-cols-6 gap-1 mt-2 w-full">';
   targetMonths.forEach(function(tm) {
     const isPaid = paid.has(tm.abs);
-    const notYetEnrolled = tm.abs < billingWindow.firstBillableAbs;
-    const future = tm.abs > billingWindow.currentAbs;
+    const meta = billingWindow.months.find(function(month) { return month.abs === tm.abs; }) || {};
+    const notYetEnrolled = !!meta.beforeEnrollment || tm.abs < billingWindow.firstBillableAbs;
+    const future = !!meta.future || tm.abs > billingWindow.currentAbs;
+    const inactiveGap = !!meta.inactiveGap;
+    const notBillable = notYetEnrolled || future || inactiveGap;
     let boxClass, textClass, nameClass;
     if (isDark) {
-      boxClass = notYetEnrolled || future
-        ? 'bg-white/5 border border-white/5'
+      boxClass = notBillable ? 'bg-white/5 border border-white/5'
         : isPaid ? 'bg-emerald-500/20 border border-emerald-500/30' : 'bg-red-500/10 border border-red-500/20';
-      textClass = notYetEnrolled || future ? 'text-white/20' : isPaid ? 'text-emerald-400' : 'text-red-300';
-      nameClass = notYetEnrolled || future ? 'text-white/35' : 'text-white/90';
+      textClass = notBillable ? 'text-white/20' : isPaid ? 'text-emerald-400' : 'text-red-300';
+      nameClass = notBillable ? 'text-white/35' : 'text-white/90';
     } else {
-      boxClass = notYetEnrolled || future
-        ? 'bg-gray-50 border border-gray-100'
+      boxClass = notBillable ? 'bg-gray-50 border border-gray-100'
         : isPaid ? 'bg-emerald-50 border border-emerald-200' : 'bg-red-50 border border-red-100';
-      textClass = notYetEnrolled || future ? 'text-gray-300' : isPaid ? 'text-emerald-600' : 'text-red-500';
-      nameClass = notYetEnrolled || future ? 'text-gray-400' : 'text-gray-700';
+      textClass = notBillable ? 'text-gray-300' : isPaid ? 'text-emerald-600' : 'text-red-500';
+      nameClass = notBillable ? 'text-gray-400' : 'text-gray-700';
     }
-    const icon = notYetEnrolled ? '—' : future ? '·' : isPaid ? '✓' : '✗';
-    const title = notYetEnrolled ? 'Belum terdaftar' : future ? 'Belum masuk periode tagihan' : isPaid ? 'Lunas' : 'Belum lunas';
+    const icon = inactiveGap || notYetEnrolled ? '—' : future ? '·' : isPaid ? '✓' : '✗';
+    const title = inactiveGap ? 'Masa nonaktif — tidak ditagih'
+      : notYetEnrolled ? 'Belum terdaftar'
+      : future ? 'Belum masuk periode tagihan'
+      : isPaid ? 'Lunas' : 'Belum lunas';
     html += '<div title="' + title + '" class="text-[9px] font-bold ' + boxClass + ' px-1 py-1 rounded text-center leading-tight flex flex-col items-center justify-center"><span class="' + nameClass + ' mb-0.5">' + tm.short + '</span><span class="' + textClass + '">' + icon + '</span></div>';
   });
   return html + '</div>';
@@ -1584,8 +1624,7 @@ function updatePointsChildList() {
   const u = document.getElementById('points-unit').value;
   const k = document.getElementById('points-kelas').value;
   const ch = Array.from(new Set(records.filter(function(r) {
-    const isMaster = (!r.type || r.type.trim() === '');
-    return isMaster && r.unit === u && r.kelas === k && r.child_name;
+    return isStudentActiveV1(r) && r.unit === u && r.kelas === k;
   }).map(function(r) { return r.child_name; }))).sort(function(a, b) { return a.localeCompare(b, 'id'); });
 
   const pointsFor = function(name) {
@@ -1626,7 +1665,7 @@ document.getElementById('points-form').addEventListener('submit', async function
   if (bulk === 'selected') {
     chList = Array.from(document.querySelectorAll('.point-child-check:checked')).map(function(x) { return x.value; });
   } else if (bulk === 'present') {
-    const allChildren = Array.from(new Set(records.filter(function(r) { return r.unit === u && r.kelas === k && r.child_name; }).map(function(r) { return r.child_name; })));
+    const allChildren = Array.from(new Set(records.filter(function(r) { return isStudentActiveV1(r) && r.unit === u && r.kelas === k; }).map(function(r) { return r.child_name; })));
     chList = allChildren.filter(function(c) {
       return records.some(function(r) { return r.type === 'Absensi' && r.child_name === c && r.date.startsWith(tDateStr) && r.attendance_status === 'Hadir'; });
     });
@@ -1686,7 +1725,7 @@ function updateAbsenLists() {
     const isMaster = String(r.type || '').trim() === '' &&
       String(r.attendance_type || '').trim() === '' &&
       String(r.attendance_status || '').trim() === '';
-    if (!isMaster ||
+    if (!isMaster || isStudentInactiveV1(r) ||
         String(r.unit || '').trim() !== String(u || '').trim() ||
         String(r.kelas || '').trim() !== String(k || '').trim() ||
         !String(r.child_name || '').trim()) return;
@@ -3316,19 +3355,16 @@ function renderPenagihanDashboard() {
   const now = new Date();
   const cMon = now.getMonth();
   const cYear = now.getFullYear();
-  const allStudents = Array.from(new Set(records.filter(function(r) { return r.child_name && r.unit; }).map(function(r) { return { name: r.child_name, unit: r.unit }; })));
-  const unique = [];
-  const seen = new Set();
-  for (const s of allStudents) {
-    if (!seen.has(s.name)) {
-      seen.add(s.name);
-      unique.push(s);
-    }
-  }
+  const map = new Map();
+  records.filter(isStudentMasterRecordV1).forEach(function(row) {
+    const key = [normalizeStudentRosterNameKeyV62(row.child_name), String(row.unit || '').toLowerCase(), String(row.kelas || '').toLowerCase()].join('|');
+    if (!map.has(key)) map.set(key, { name: row.child_name, unit: row.unit, kelas: row.kelas });
+  });
+  const unique = Array.from(map.values());
   let totalHutang = 0, totalLunas = 0;
   const belumBayar = [];
   unique.forEach(function(s) {
-    const tung = window.getTunggakan(s.name, s.unit);
+    const tung = window.getTunggakan(s.name, s.unit, undefined, s.kelas);
     const cKeu = recordsKeu.filter(function(r) { return r.child_name === s.name; });
     const lunasBulanIni = cKeu.find(function(r) {
       return (r.kategori || '').trim() === 'Iuran Bulanan' && r.iuran_range && r.iuran_range.toLowerCase().indexOf(months[cMon].toLowerCase()) > -1 && r.iuran_range.indexOf(String(cYear)) > -1;
@@ -3355,13 +3391,15 @@ function renderPenagihanDashboard() {
     const style = av.url ? "background:url('" + av.url + "') center/cover" : 'background:' + av.color;
     const noHp = appKontakWali[s.name];
     const waBtn = noHp ? '<button onclick="previewWA(\'' + s.name.replace(/'/g, "\'") + '\',\'' + noHp + '\')" class="bg-green-500 text-white rounded-lg px-3 py-1.5 text-[10px] font-bold">💬 WA</button>' : '<span class="text-[9px] italic" style="color:var(--text-muted)">No WA -</span>';
-    return '<div class="p-3 rounded-xl border-2 border-red-100 shadow-sm flex items-center gap-2" style="background:var(--card)"><div class="avatar" style="' + style + ';width:36px;height:36px;font-size:14px">' + (av.url ? '' : av.initial) + '</div><div class="flex-1 min-w-0"><p class="font-bold text-xs text-red-700 truncate">' + escapeHtml(s.name) + '</p><p class="text-[9px] truncate" style="color:var(--text-muted)">' + s.tung.missing.join(', ') + '</p><p class="text-[10px] font-extrabold text-red-600">Rp ' + s.tung.total.toLocaleString('id-ID') + '</p></div>' + waBtn + '</div>';
+    const inactive = studentStateV1(s.name, s.unit, s.kelas).status === 'nonaktif';
+    const badge = inactive ? ' <span class="text-[8px] font-extrabold rounded px-1 py-0.5" style="background:#fff0d5;color:#8a5700">NONAKTIF</span>' : '';
+    return '<div class="p-3 rounded-xl border-2 border-red-100 shadow-sm flex items-center gap-2" style="background:var(--card)"><div class="avatar" style="' + style + ';width:36px;height:36px;font-size:14px">' + (av.url ? '' : av.initial) + '</div><div class="flex-1 min-w-0"><p class="font-bold text-xs text-red-700 truncate">' + escapeHtml(s.name) + badge + '</p><p class="text-[9px] truncate" style="color:var(--text-muted)">' + s.tung.missing.join(', ') + '</p><p class="text-[10px] font-extrabold text-red-600">Rp ' + s.tung.total.toLocaleString('id-ID') + '</p></div>' + waBtn + '</div>';
   }).join('');
 }
 
 window.previewWA = function(name, noHp) {
-  const rec = records.find(function(r) { return r.child_name === name; });
-  const tung = window.getTunggakan(name, rec ? rec.unit : '');
+  const rec = records.find(function(r) { return isStudentMasterRecordV1(r) && r.child_name === name; }) || records.find(function(r) { return r.child_name === name; });
+  const tung = window.getTunggakan(name, rec ? rec.unit : '', undefined, rec ? rec.kelas : '');
   const phone = noHp.toString().trim().replace(/^0/, '62');
   let pesan = "Assalamu'alaikum Ayah/Bunda.\n\nMengingatkan bahwa terdapat tagihan untuk ananda *" + name.toUpperCase() + '* yang belum tercatat lunas:\n';
   if (tung.sppTotal > 0) pesan += '- SPP: ' + tung.sppMissing.join(', ') + ' (Rp ' + tung.sppTotal.toLocaleString('id-ID') + ')\n';
@@ -3386,9 +3424,9 @@ if (penagihanBlast) {
     belum.forEach(function(name, idx) {
       setTimeout(function() {
         const noHp = appKontakWali[name];
-        const rec = records.find(function(r) { return r.child_name === name; });
+        const rec = records.find(function(r) { return isStudentMasterRecordV1(r) && r.child_name === name; }) || records.find(function(r) { return r.child_name === name; });
         const u = rec ? rec.unit : '';
-        const tung = window.getTunggakan(name, u);
+        const tung = window.getTunggakan(name, u, undefined, rec ? rec.kelas : '');
         const phone = noHp.toString().trim().replace(/^0/, '62');
         let pesan = "Assalamu'alaikum Ayah/Bunda.\n\nMengingatkan bahwa terdapat tagihan untuk ananda *" + name.toUpperCase() + '*:\n';
         if (tung.sppTotal > 0) pesan += '- SPP: ' + tung.sppMissing.join(', ') + ' (Rp ' + tung.sppTotal.toLocaleString('id-ID') + ')\n';
@@ -3406,10 +3444,10 @@ if (penagihanExport) {
     const students = Array.from(new Set(records.filter(function(r) { return r.child_name && r.unit; }).map(function(r) { return r.child_name; })));
     let csv = 'Nama,Unit,Kelas,SPP Tertunggak,Tagihan Lainnya,Grand Total,No WA\n';
     students.forEach(function(s) {
-      const rec = records.find(function(r) { return r.child_name === s; });
+      const rec = records.find(function(r) { return isStudentMasterRecordV1(r) && r.child_name === s; }) || records.find(function(r) { return r.child_name === s; });
       const u = rec ? rec.unit : '';
       const k = rec ? rec.kelas : '';
-      const tung = window.getTunggakan(s, u);
+      const tung = window.getTunggakan(s, u, undefined, k);
       const wa = appKontakWali[s] || '';
       csv += '"' + s + '","' + u + '","' + k + '",' + tung.sppTotal + ',' + tung.tambahanTotal + ',' + tung.total + ',"' + wa + '"\n';
     });
@@ -3441,9 +3479,9 @@ window.renderTunggakanChart = function() {
 
   const students = Array.from(new Set(records.filter(function(r) { return r.child_name && r.unit; }).map(function(r) { return r.child_name; })));
   const tunggakanArr = students.map(function(name) {
-    const rec = records.find(function(r) { return r.child_name === name; });
+    const rec = records.find(function(r) { return isStudentMasterRecordV1(r) && r.child_name === name; }) || records.find(function(r) { return r.child_name === name; });
     const unit = rec ? rec.unit : '';
-    const tung = window.getTunggakan(name, unit);
+    const tung = window.getTunggakan(name, unit, undefined, rec ? rec.kelas : '');
     return { name: name, total: tung.total };
   }).filter(function(x) { return x.total > 0; }).sort(function(a, b) { return b.total - a.total; }).slice(0, 10);
 
@@ -3488,7 +3526,7 @@ if (btnExportKeu) {
         if (kat === 'Tabungan Masuk') tabungan += nom;
         if (kat === 'Tarik Tabungan') tabungan -= nom;
       });
-      const tung = window.getTunggakan(name, rec.unit);
+      const tung = window.getTunggakan(name, rec.unit, undefined, rec.kelas);
       const wa = appKontakWali[name] || '';
       csv += '"' + name + '","' + rec.unit + '","' + rec.kelas + '",' + tabungan + ',' + tung.sppTotal + ',' + tung.tambahanTotal + ',' + tung.total + ',"' + wa + '"\n';
     });
@@ -4054,37 +4092,123 @@ document.getElementById('btn-download-raport').addEventListener('click', functio
 });
 
 function updateManageListsAndDropdowns() {
-  const u = document.getElementById('manage-unit').value;
-  const k = document.getElementById('manage-kelas').value;
-  if (!u || !k) {
-    ['guru-list', 'murid-list'].forEach(function(id) {
-      const e = document.getElementById(id);
-      if (e) e.innerHTML = '<p class="text-xs">Pilih lembaga/kelas</p>';
+  const unit = document.getElementById('manage-unit').value;
+  const kelas = document.getElementById('manage-kelas').value;
+  if (!unit || !kelas) {
+    ['guru-list', 'murid-list', 'inactive-murid-list'].forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '<p class="text-xs">Pilih lembaga/kelas</p>';
     });
     return;
   }
-  const f = records.filter(function(r) { return r.unit === u && r.kelas === k && (!r.type || r.type.trim() === ''); });
-  const gMap = new Map();
-  const mMap = new Map();
-  f.filter(function(r) { return r.guru; }).forEach(function(r) {
-    const norm = normalizeName(r.guru);
-    if (!gMap.has(norm)) gMap.set(norm, []);
-    gMap.get(norm).push(r.__backendId);
+  const contextRows = records.filter(function(row) {
+    return !String(row.type || '').trim() &&
+      !String(row.attendance_type || '').trim() &&
+      !String(row.attendance_status || '').trim() &&
+      row.unit === unit && row.kelas === kelas;
   });
-  f.filter(function(r) { return r.child_name; }).forEach(function(r) {
-    if (!mMap.has(r.child_name)) mMap.set(r.child_name, []);
-    mMap.get(r.child_name).push(r.__backendId);
+  const rows = contextRows.filter(isStudentMasterRecordV1);
+  const teachers = new Map();
+  contextRows.filter(function(row) { return row.guru; }).forEach(function(row) {
+    const name = normalizeName(row.guru);
+    if (!teachers.has(name)) teachers.set(name, []);
+    teachers.get(name).push(row.__backendId);
   });
-  document.getElementById('guru-list').innerHTML = gMap.size ? Array.from(gMap.keys()).sort().map(function(g) {
-    return '<div class="flex justify-between items-center text-sm border-b py-1"><span>' + escapeHtml(g) + '</span><button type="button" class="text-red-500 font-bold" onclick="window.delManage(\'' + gMap.get(g).join(',') + '\',\'guru-status\')">Hapus</button></div>';
-  }).join('') : '<p class="text-xs">Kosong</p>';
-  document.getElementById('murid-list').innerHTML = mMap.size ? Array.from(mMap.keys()).sort().map(function(m) {
-    const av = getChildAvatar(m);
-    const style = av.url ? "background:url('" + av.url + "') center/cover" : 'background:' + av.color;
-    return '<div class="flex justify-between items-center text-sm border-b py-1"><div class="flex items-center gap-2"><div class="avatar" style="' + style + ';width:24px;height:24px;font-size:11px">' + (av.url ? '' : av.initial) + '</div><span>' + escapeHtml(m) + '</span></div><button type="button" class="text-red-500 font-bold" onclick="window.delManage(\'' + mMap.get(m).join(',') + '\',\'murid-status\')">Hapus</button></div>';
-  }).join('') : '<p class="text-xs">Kosong</p>';
+  const teacherList = document.getElementById('guru-list');
+  if (teacherList) teacherList.innerHTML = teachers.size
+    ? Array.from(teachers.keys()).sort().map(function(name) {
+        return '<div class="flex justify-between items-center text-sm border-b py-1"><span>' + escapeHtml(name) +
+          '</span><button type="button" class="text-red-500 font-bold" onclick="window.delManage(\'' +
+          teachers.get(name).join(',') + '\',\'guru-status\')">Hapus</button></div>';
+      }).join('')
+    : '<p class="text-xs">Kosong</p>';
+
+  const grouped = new Map();
+  rows.filter(function(row) { return row.child_name; }).forEach(function(row) {
+    const key = normalizeStudentRosterNameKeyV62(row.child_name);
+    if (!grouped.has(key)) grouped.set(key, { name: row.child_name, rows: [] });
+    grouped.get(key).rows.push(row);
+  });
+  function renderItem(item, inactive) {
+    const av = getChildAvatar(item.name);
+    const avStyle = av.url ? "background:url('" + av.url + "') center/cover" : 'background:' + av.color;
+    const ids = item.rows.map(function(row) { return row.record_id || row.__backendId; }).filter(Boolean).join(',');
+    const state = studentStateV1(item.name, unit, kelas);
+    const detail = inactive
+      ? (state.lastInactiveDate ? 'Nonaktif sejak ' + formatDate(state.lastInactiveDate) : 'Tanggal nonaktif belum tercatat')
+      : 'Aktif';
+    return '<div class="flex justify-between items-center gap-2 text-sm border-b py-2">' +
+      '<div class="flex items-center gap-2 min-w-0"><div class="avatar" style="' + avStyle + ';width:28px;height:28px;font-size:11px">' +
+      (av.url ? '' : av.initial) + '</div><div class="min-w-0"><span class="block truncate font-bold">' + escapeHtml(item.name) +
+      '</span><span class="block text-[9px]" style="color:var(--text-muted)">' + detail + '</span></div></div>' +
+      '<button type="button" class="' + (inactive ? 'text-emerald-700' : 'text-amber-700') +
+      ' text-[10px] font-extrabold flex-shrink-0" onclick="window.setStudentStatusV1(\'' + ids + '\',\'' +
+      (inactive ? 'aktif' : 'nonaktif') + '\')">' + (inactive ? 'Aktifkan kembali' : 'Nonaktifkan') + '</button></div>';
+  }
+  const students = Array.from(grouped.values()).sort(function(a, b) { return a.name.localeCompare(b.name, 'id'); });
+  const active = students.filter(function(item) { return studentStateV1(item.name, unit, kelas).status !== 'nonaktif'; });
+  const inactive = students.filter(function(item) { return studentStateV1(item.name, unit, kelas).status === 'nonaktif'; });
+  const activeList = document.getElementById('murid-list');
+  const inactiveList = document.getElementById('inactive-murid-list');
+  if (activeList) activeList.innerHTML = active.length
+    ? active.map(function(item) { return renderItem(item, false); }).join('')
+    : '<p class="text-xs py-2" style="color:var(--text-muted)">Tidak ada santri aktif pada kelas ini.</p>';
+  if (inactiveList) inactiveList.innerHTML = inactive.length
+    ? inactive.map(function(item) { return renderItem(item, true); }).join('')
+    : '<p class="text-xs py-2" style="color:var(--text-muted)">Belum ada santri nonaktif.</p>';
 }
 
+window.setStudentStatusV1 = async function(recordIds, targetStatus) {
+  const nextStatus = String(targetStatus || '').toLowerCase() === 'nonaktif' ? 'nonaktif' : 'aktif';
+  const ids = String(recordIds || '').split(',').map(function(id) { return id.trim(); }).filter(Boolean);
+  const targets = ids.map(function(id) {
+    return records.find(function(row) { return String(row.record_id || row.__backendId || '') === id; });
+  }).filter(Boolean);
+  if (!targets.length) return window.showToast('Data santri tidak ditemukan. Muat ulang daftar.', 'error');
+  const first = targets[0], name = first.child_name || 'santri', unit = first.unit || '', kelas = first.kelas || '';
+  const state = studentStateV1(name, unit, kelas);
+  if (state.status === nextStatus) return window.showToast('Status santri sudah ' + nextStatus + '.', 'info');
+  const today = getLocalDateString();
+  let inactiveDate = state.lastInactiveDate || '';
+  if (nextStatus === 'nonaktif' || !state.statusHistory.length) {
+    const promptLabel = nextStatus === 'nonaktif'
+      ? 'Tanggal mulai nonaktif untuk ' + name + ' (YYYY-MM-DD):'
+      : 'Tanggal mulai nonaktif yang lama untuk ' + name + ' (YYYY-MM-DD):';
+    const value = prompt(promptLabel, today);
+    if (value === null) return;
+    inactiveDate = window.FinanceBilling.dateKey(value);
+    if (!inactiveDate || inactiveDate > today ||
+        (state.enrollmentDate && inactiveDate < state.enrollmentDate)) {
+      return window.showToast('Tanggal nonaktif tidak valid atau sebelum pendaftaran.', 'error', 4000);
+    }
+  }
+  let effectiveDate = today;
+  if (nextStatus === 'aktif') {
+    const value = prompt('Tanggal aktif kembali untuk ' + name + ' (YYYY-MM-DD):', today);
+    if (value === null) return;
+    effectiveDate = window.FinanceBilling.dateKey(value);
+    if (!effectiveDate || effectiveDate > today || effectiveDate < inactiveDate) {
+      return window.showToast('Tanggal aktif kembali tidak valid.', 'error');
+    }
+  }
+  const history = state.statusHistory.slice();
+  if (nextStatus === 'aktif' && history.length === 0) history.push({ status: 'nonaktif', date: inactiveDate });
+  history.push({ status: nextStatus, date: nextStatus === 'nonaktif' ? inactiveDate : effectiveDate });
+  const historyJson = JSON.stringify(history);
+  let saved = 0;
+  for (const row of targets) {
+    const result = await window.appSdk.update('Data', Object.assign({}, row, {
+      student_status: nextStatus,
+      student_status_history: historyJson
+    }));
+    if (result && result.isOk) saved++;
+  }
+  window.showToast(saved === targets.length
+    ? (nextStatus === 'nonaktif' ? 'Santri nonaktif. Riwayat dan tunggakan lama tetap tersimpan.' : 'Santri aktif kembali. Masa nonaktif tidak ditagih.')
+    : saved + ' dari ' + targets.length + ' data berhasil diperbarui. Periksa daftar kembali.',
+    saved === targets.length ? 'success' : 'error', 4000);
+  await window.appSdk.init(handler, false);
+};
 window.delManage = async function(ids, sId) {
   setStatus(sId, 'Menghapus...');
   const idArr = ids.split(',');
@@ -4117,6 +4241,11 @@ document.getElementById('add-guru-form').addEventListener('submit', async functi
   window.appSdk.init(handler, false);
 });
 
+['add-murid-input', 'add-guru-input'].forEach(function(id) {
+  const input = document.getElementById(id);
+  if (input) input.addEventListener('blur', function() { input.value = normalizeName(input.value); });
+});
+
 document.getElementById('add-murid-form').addEventListener('submit', async function(e) {
   e.preventDefault();
   const u = document.getElementById('manage-unit').value;
@@ -4136,7 +4265,8 @@ document.getElementById('add-murid-form').addEventListener('submit', async funct
     jilid_number: '', page_from: '', surah_number: '', ayat_count: '', fluency_stars: 0,
     date: getWIBISOString(), status: '', juz: '', tilawah_surah: '', tilawah_ayat: '',
     attendance_type: '', attendance_status: '', subject: '',
-    points: 0, points_note: '', points_rule_name: '', points_rule_active: true
+    points: 0, points_note: '', points_rule_name: '', points_rule_active: true,
+    student_status: 'aktif', student_status_history: '[]'
   });
   setSaving(button, false);
   if (!result || !result.isOk) {
@@ -4521,9 +4651,10 @@ function renderStudentProfileDetail() {
       escapeHtml(item.tanggal ? formatDate(item.tanggal) : '') + '</p></div>';
   }).join('');
 
-  const identityLabel = profile.student_id
+  const profileInactive = studentStateV1(profile.name, profile.unit, profile.kelas).status === 'nonaktif';
+  const identityLabel = (profile.student_id
     ? 'ID Santri: ' + profile.student_id
-    : 'ID permanen belum diterapkan';
+    : 'ID permanen belum diterapkan') + ' · Status: ' + (profileInactive ? 'Nonaktif' : 'Aktif');
   const debtLine = profile.multiContext
     ? '<p class="text-[10px] mb-2" style="color:var(--text-muted)">Tagihan tidak dijumlahkan otomatis karena santri terdaftar di beberapa unit/kelas. Periksa kewajiban pada masing-masing konteks agar pembayaran satu program tidak menutupi tagihan program lain.</p>'
     : canShowLegacyFinance
@@ -4679,13 +4810,8 @@ async function openQuickPoint() {
   }
 
   // Daftar dan angka Poin Cepat memakai profil identitas yang sama dengan Profil Santri.
-  const masterRows = records.filter(function(r) {
-    return r.child_name && r.unit && r.kelas &&
-      !String(r.type || '').trim() &&
-      !String(r.attendance_type || '').trim() &&
-      !String(r.attendance_status || '').trim();
-  });
-  const sourceRows = masterRows.length ? masterRows : records.filter(function(r) { return r.child_name && r.unit; });
+  const masterRows = records.filter(function(r) { return isStudentActiveV1(r); });
+  const sourceRows = masterRows;
   const qpProfiles = window.StudentProfileTools
     ? window.StudentProfileTools.buildProfiles(masterRows, null, studentIdentityContexts)
     : [];
@@ -5287,10 +5413,13 @@ function updateNameDropdown(prefix, type) {
 
   const key = type === 'child' ? 'child_name' : 'guru';
   
+  const activeStudentOnly = type === 'child' && ['mutabaah', 'bimbel'].indexOf(prefix) > -1;
   let rawValues = records.filter(function(r) {
-    // Hanya ambil data master (type kosong)
-    const isMaster = (!r.type || r.type.trim() === '');
-    return isMaster && r.unit === unit && r.kelas === kelas && r[key] && r[key].trim();
+    const isMaster = !String(r.type || '').trim() &&
+      !String(r.attendance_type || '').trim() &&
+      !String(r.attendance_status || '').trim();
+    return isMaster && (!activeStudentOnly || isStudentActiveV1(r)) &&
+      r.unit === unit && r.kelas === kelas && r[key] && r[key].trim();
   }).map(function(r) { return r[key]; });
 
   // Urutkan dari nama terpanjang agar yang punya gelar lengkap diutamakan

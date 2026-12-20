@@ -71,3 +71,25 @@ test('bulan sebelum masuk tidak ditagih dan bulan masa depan belum ditagih', () 
   assert.equal(january.future, true);
   assert.equal(january.billable, false);
 });
+
+test('status nonaktif menghentikan tagihan SPP setelah bulan efektif nonaktif', () => {
+  const history = [{ status: 'nonaktif', date: '2026-10-17' }];
+  const window = getBillingWindow('2026-12-20', '2026-07-05', history, 'nonaktif');
+  assert.deepEqual(window.months.filter(month => month.billable).map(month => month.monthIndex), [6, 7, 8, 9]);
+  assert.deepEqual(window.months.filter(month => month.inactiveGap).map(month => month.monthIndex), [10, 11]);
+});
+
+test('santri yang aktif kembali ditagih lagi sejak bulan aktif kembali tanpa menagih masa nonaktif', () => {
+  const history = [
+    { status: 'nonaktif', date: '2026-10-17' },
+    { status: 'aktif', date: '2026-12-10' }
+  ];
+  const window = getBillingWindow('2026-12-20', '2026-07-05', history, 'aktif');
+  assert.deepEqual(window.months.filter(month => month.billable).map(month => month.monthIndex), [6, 7, 8, 9, 11]);
+  assert.deepEqual(window.months.filter(month => month.inactiveGap).map(month => month.monthIndex), [10]);
+});
+
+test('status nonaktif lama tanpa tanggal riwayat dihentikan mulai bulan berjalan', () => {
+  const window = getBillingWindow('2026-12-20', '2026-07-05', [], 'nonaktif');
+  assert.deepEqual(window.months.filter(month => month.billable).map(month => month.monthIndex), [6, 7, 8, 9, 10, 11]);
+});
