@@ -112,22 +112,22 @@
         history.push(item);
       });
     });
-    history.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    const statusHistory = parseStatusHistory(history);
 
     const legacyInactive = rows.some(function(row) {
       return ['nonaktif', 'inactive', 'arsip'].indexOf(text(row.student_status).toLowerCase()) > -1;
     });
     let status = legacyInactive ? 'nonaktif' : 'aktif';
-    if (history.length) status = history[history.length - 1].status;
+    if (statusHistory.length) status = statusHistory[statusHistory.length - 1].status;
 
-    const latestInactive = history.filter(function (item) {
+    const latestInactive = statusHistory.filter(function (item) {
       return item.status === 'nonaktif';
     }).map(function (item) { return item.date; }).sort().pop() || '';
 
     return {
       status: status,
       enrollmentDate: enrollmentDates[0] || '',
-      statusHistory: history,
+      statusHistory: statusHistory,
       lastInactiveDate: latestInactive,
       found: true
     };
