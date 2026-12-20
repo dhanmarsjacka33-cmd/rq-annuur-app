@@ -314,13 +314,21 @@ window.skipOnboarding = function() {
   document.getElementById('onboarding-overlay').classList.add('is-hidden');
 };
 
-window.getTunggakan = function(childName, unit, financeRowsOverride) {
+window.getTunggakan = function(childName, unit, financeRowsOverride, kelas) {
   const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const d = new Date();
-  const cMonth = d.getMonth();
-  const cYear = d.getFullYear();
-  const absCurrent = cYear * 12 + cMonth;
-  const startAbs = (cMonth >= 6 ? cYear : cYear - 1) * 12 + 6;
+  const billingModule = window.FinanceBilling;
+  const enrollmentDate = billingModule && typeof billingModule.findEnrollmentDate === 'function'
+    ? billingModule.findEnrollmentDate(records, childName, unit, kelas)
+    : '';
+  const fallbackMonth = d.getMonth();
+  const fallbackYear = d.getFullYear();
+  const fallbackStart = (fallbackMonth >= 6 ? fallbackYear : fallbackYear - 1) * 12 + 6;
+  const billingWindow = billingModule && typeof billingModule.getBillingWindow === 'function'
+    ? billingModule.getBillingWindow(d, enrollmentDate)
+    : { currentAbs: fallbackYear * 12 + fallbackMonth, firstBillableAbs: fallbackStart };
+  const absCurrent = billingWindow.currentAbs;
+  const startAbs = billingWindow.firstBillableAbs;
   const paidSPP = new Set();
   let totalTagihanTambahan = 0;
   let totalPelunasanTambahan = 0;
@@ -385,18 +393,34 @@ window.getTunggakan = function(childName, unit, financeRowsOverride) {
   return { missing: finalMissingArr, total: finalTotalHutang, sppMissing: missingSPPMonths, sppTotal: sppTotalHutang, tambahanTotal: sisaTambahan };
 };
 
-function renderIuran1Tahun(childName, recordsKeuArr, isDark) {
+function renderIuran1Tahun(childName, recordsKeuArr, isDark, unit, kelas) {
   const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const d = new Date();
-  const cYear = d.getFullYear();
-  const cMonth = d.getMonth();
-  const sy = cMonth >= 6 ? cYear : cYear - 1;
-  const targetMonths = [];
-  for (let i = 0; i < 12; i++) {
-    const mIdx = (6 + i) % 12;
-    const y = (6 + i) >= 12 ? sy + 1 : sy;
-    targetMonths.push({ mName: months[mIdx], y: y, abs: y * 12 + mIdx, short: months[mIdx].substring(0, 3) });
-  }
+  const billingModule = window.FinanceBilling;
+  const enrollmentDate = billingModule && typeof billingModule.findEnrollmentDate === 'function'
+    ? billingModule.findEnrollmentDate(records, childName, unit, kelas)
+    : '';
+  const fallbackMonth = d.getMonth();
+  const fallbackYear = d.getFullYear();
+  const fallbackStart = (fallbackMonth >= 6 ? fallbackYear : fallbackYear - 1) * 12 + 6;
+  const billingWindow = billingModule && typeof billingModule.getBillingWindow === 'function'
+    ? billingModule.getBillingWindow(d, enrollmentDate)
+    : {
+        currentAbs: fallbackYear * 12 + fallbackMonth,
+        firstBillableAbs: fallbackStart,
+        months: Array.from({ length: 12 }, function(_, i) {
+          const abs = fallbackStart + i;
+          return { year: Math.floor(abs / 12), monthIndex: abs % 12, abs: abs };
+        })
+      };
+  const targetMonths = billingWindow.months.map(function(month) {
+    return {
+      mName: months[month.monthIndex],
+      y: month.year,
+      abs: month.abs,
+      short: months[month.monthIndex].substring(0, 3)
+    };
+  });
   const paid = new Set();
   const cKeu = recordsKeuArr.filter(function(r) { return r.child_name === childName && (r.kategori || '').trim() === 'Iuran Bulanan' && r.iuran_range; });
   cKeu.forEach(function(r) {
@@ -404,30 +428,37 @@ function renderIuran1Tahun(childName, recordsKeuArr, isDark) {
     const parseYM = function(str) {
       let m = -1, y = -1;
       months.forEach(function(mn, idx) { if (str.includes(mn.toLowerCase())) m = idx; });
-      const ym = str.match(/\d{4}/);
+      const ym = str.match(/\\d{4}/);
       if (ym) y = parseInt(ym[0]);
       return (m !== -1 && y !== -1) ? (y * 12 + m) : null;
     };
     const start = parseYM(parts[0]);
     const end = parts.length > 1 ? parseYM(parts[1]) : start;
-    if (start && end) { for (let i = start; i <= end; i++) paid.add(i); }
-    else if (start) paid.add(start);
+    if (start !== null && end !== null) { for (let i = start; i <= end; i++) paid.add(i); }
+    else if (start !== null) paid.add(start);
   });
   let html = '<div class="grid grid-cols-6 gap-1 mt-2 w-full">';
   targetMonths.forEach(function(tm) {
     const isPaid = paid.has(tm.abs);
+    const notYetEnrolled = tm.abs < billingWindow.firstBillableAbs;
+    const future = tm.abs > billingWindow.currentAbs;
     let boxClass, textClass, nameClass;
     if (isDark) {
-      boxClass = isPaid ? 'bg-emerald-500/20 border border-emerald-500/30' : 'bg-white/5 border border-white/10';
-      textClass = isPaid ? 'text-emerald-400' : 'text-white/20';
-      nameClass = 'text-white/90';
+      boxClass = notYetEnrolled || future
+        ? 'bg-white/5 border border-white/5'
+        : isPaid ? 'bg-emerald-500/20 border border-emerald-500/30' : 'bg-red-500/10 border border-red-500/20';
+      textClass = notYetEnrolled || future ? 'text-white/20' : isPaid ? 'text-emerald-400' : 'text-red-300';
+      nameClass = notYetEnrolled || future ? 'text-white/35' : 'text-white/90';
     } else {
-      boxClass = isPaid ? 'bg-emerald-50 border border-emerald-200' : 'bg-gray-50 border border-gray-200';
-      textClass = isPaid ? 'text-emerald-600' : 'text-gray-300';
-      nameClass = 'text-gray-700';
+      boxClass = notYetEnrolled || future
+        ? 'bg-gray-50 border border-gray-100'
+        : isPaid ? 'bg-emerald-50 border border-emerald-200' : 'bg-red-50 border border-red-100';
+      textClass = notYetEnrolled || future ? 'text-gray-300' : isPaid ? 'text-emerald-600' : 'text-red-500';
+      nameClass = notYetEnrolled || future ? 'text-gray-400' : 'text-gray-700';
     }
-    const icon = isPaid ? '✓' : '✗';
-    html += '<div class="text-[9px] font-bold ' + boxClass + ' px-1 py-1 rounded text-center leading-tight flex flex-col items-center justify-center"><span class="' + nameClass + ' mb-0.5">' + tm.short + '</span><span class="' + textClass + '">' + icon + '</span></div>';
+    const icon = notYetEnrolled ? '—' : future ? '·' : isPaid ? '✓' : '✗';
+    const title = notYetEnrolled ? 'Belum terdaftar' : future ? 'Belum masuk periode tagihan' : isPaid ? 'Lunas' : 'Belum lunas';
+    html += '<div title="' + title + '" class="text-[9px] font-bold ' + boxClass + ' px-1 py-1 rounded text-center leading-tight flex flex-col items-center justify-center"><span class="' + nameClass + ' mb-0.5">' + tm.short + '</span><span class="' + textClass + '">' + icon + '</span></div>';
   });
   return html + '</div>';
 }
@@ -1015,9 +1046,9 @@ function renderWaliDashboard() {
       if (kat === 'Tabungan Masuk') tabungan += nom;
       if (kat === 'Tarik Tabungan') tabungan -= nom;
     });
-    const iuranGrid = renderIuran1Tahun(c, recordsKeu, true);
-    const cData = records.find(function(r) { return r.child_name === c; }) || { unit: '' };
-    const tung = window.getTunggakan(c, cData.unit);
+    const cData = records.find(function(r) { return r.child_name === c && String(r.type || '').trim() === ''; }) || { unit: '', kelas: '' };
+    const iuranGrid = renderIuran1Tahun(c, recordsKeu, true, cData.unit, cData.kelas);
+    const tung = window.getTunggakan(c, cData.unit, undefined, cData.kelas);
     if (tung.missing.length > 0) {
       const textN = tung.total > 0 ? 'Rp ' + tung.total.toLocaleString('id-ID') : 'Menyesuaikan';
       pengingatHtml += '<div class="bg-red-50/95 border border-red-300 p-3 rounded-xl mb-3 shadow-sm"><p class="text-xs font-bold text-red-700 uppercase mb-1">⚠️ Tagihan: ' + c + '</p><p class="text-[11px] text-red-600">' + tung.missing.join(', ') + '</p><p class="text-sm font-extrabold text-red-700 mt-1">Total: ' + textN + '</p></div>';
@@ -3044,7 +3075,11 @@ document.getElementById('btn-cek-keu').addEventListener('click', function() {
   });
   document.getElementById('info-keuangan-panel').classList.remove('is-hidden');
   document.getElementById('saldo-tabungan').textContent = 'Rp ' + saldoTabungan.toLocaleString('id-ID');
-  document.getElementById('status-iuran-text').innerHTML = renderIuran1Tahun(c, recordsKeu, false);
+  document.getElementById('status-iuran-text').innerHTML = renderIuran1Tahun(
+    c, recordsKeu, false,
+    document.getElementById('cek-keu-unit').value,
+    document.getElementById('cek-keu-kelas').value
+  );
   const tbody = document.getElementById('tbody-keu-santri');
   if (fData.length === 0) {
     tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4"><div class="text-2xl mb-1">💸</div><p class="text-[10px]">Belum ada riwayat</p></td></tr>';
