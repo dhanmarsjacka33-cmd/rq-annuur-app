@@ -5,10 +5,14 @@ on:
     paths:
       - 'backend/TPQGrades.gs'
       - 'docs/tpq-grades.js'
+      - 'docs/index.html'
       - 'tests/tpq-grades.test.js'
+      - 'tests/tpq-report-separation.test.js'
       - '.github/workflows/tpq-grades-tests.yml'
   pull_request:
     paths:
+      - 'docs/index.html'
+      - 'tests/tpq-report-separation.test.js'
       - 'backend/TPQGrades.gs'
       - 'docs/tpq-grades.js'
       - 'tests/tpq-grades.test.js'
@@ -23,3 +27,4 @@ jobs:
         with:
           node-version: 20
       - run: node tests/tpq-grades.test.js
+      - run: node tests/tpq-report-separation.test.js

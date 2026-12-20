@@ -1231,25 +1231,22 @@ body {
 
 <section id="report-screen" class="screen overflow-y-auto">
   <button type="button" class="back-button self-start rounded-full icon-btn"><i data-lucide="arrow-left"></i></button>
-  <h1 class="mt-5 font-extrabold text-2xl flex items-center gap-2">📊 <span>Laporan & Raport</span></h1>
+  <h1 class="mt-5 font-extrabold text-2xl flex items-center gap-2">📊 <span>Laporan</span></h1>
   <div class="mt-5 space-y-3">
     <div id="report-filters" class="grid grid-cols-2 gap-3">
       <div><label class="block text-xs font-bold mb-1">Lembaga</label><select id="report-unit" class="field text-sm"><option value="">Pilih...</option><option>PAUDQU</option><option>TPQ</option><option>TKQ</option><option>Bimbel</option></select></div>
       <div><label class="block text-xs font-bold mb-1">Kelas</label><select id="report-kelas" class="field text-sm"></select></div>
     </div>
     <div><label class="block text-xs font-bold mb-1">Pilih Anak</label><select id="report-child" class="field text-sm"><option value="">Pilih murid...</option></select></div>
-    <div id="report-tpq-period-fields" class="grid grid-cols-2 gap-3 is-hidden">
-      <div><label class="block text-xs font-bold mb-1">Semester TPQ</label><select id="report-tpq-semester" class="field text-sm"><option value="1">1 (Satu)</option><option value="2">2 (Dua)</option></select></div>
-      <div><label class="block text-xs font-bold mb-1">Tahun Ajaran</label><input id="report-tpq-year" class="field text-sm" type="text" inputmode="numeric" placeholder="2026/2027"></div>
-    </div>
+    
     <div id="report-date-range" class="grid grid-cols-2 gap-3">
       <div><label class="block text-xs font-bold mb-1">Dari</label><input id="report-start" type="date" class="field text-sm"></div>
       <div><label class="block text-xs font-bold mb-1">Sampai</label><input id="report-end" type="date" class="field text-sm"></div>
     </div>
     <div class="grid grid-cols-3 gap-2">
-      <button id="generate-report-btn" type="button" class="w-full bg-gradient-to-r from-[#06AED5] to-[#0f7fa1] text-white rounded-2xl py-3 font-bold text-sm shadow-lg">📈 Tampil</button>
-      <button id="btn-print-raport" type="button" class="w-full bg-gradient-to-r from-[#06d6a0] to-[#087a61] text-white rounded-2xl py-3 font-bold text-sm shadow-lg">🖨️ Cetak</button>
-      <button id="btn-download-raport" type="button" class="w-full bg-gradient-to-r from-red-500 to-red-700 text-white rounded-2xl py-3 font-bold text-sm shadow-lg">📥 PDF</button>
+      <button id="generate-report-btn" type="button" class="w-full bg-gradient-to-r from-[#06AED5] to-[#0f7fa1] text-white rounded-2xl py-3 font-bold text-sm shadow-lg">📈 Tampilkan Laporan</button>
+      <button id="btn-print-raport" type="button" class="w-full bg-gradient-to-r from-[#06d6a0] to-[#087a61] text-white rounded-2xl py-3 font-bold text-sm shadow-lg">🖨️ Cetak Laporan</button>
+      <button id="btn-download-raport" type="button" class="w-full bg-gradient-to-r from-red-500 to-red-700 text-white rounded-2xl py-3 font-bold text-sm shadow-lg">📥 PDF Laporan</button>
     </div>
   </div>
   <div id="report-output" class="mt-5 is-hidden">
@@ -1258,7 +1255,7 @@ body {
       <div class="raport-header">
         <div style="position:relative;z-index:2">
           <div class="raport-mascot">🦉</div>
-          <h1 style="font-family:Quicksand,sans-serif;font-weight:800;font-size:22px;margin:6px 0 2px">RAPORT MUTABA'AH</h1>
+          <h1 style="font-family:Quicksand,sans-serif;font-weight:800;font-size:22px;margin:6px 0 2px">LAPORAN MUTABA'AH</h1>
           <p style="font-size:13px;font-weight:700;opacity:.95">RQ An-Nuur</p>
           <p id="raport-periode" style="font-size:11px;margin-top:4px;opacity:.9"></p>
         </div>
@@ -1323,22 +1320,60 @@ body {
         <p class="raport-footer">🌟 Semangat terus belajar! 🌟<br>Barakallahu fiik 🤲</p>
       </div>
       </div>
-      <div id="raport-tpq-output" class="is-hidden" style="background:#fff;color:#243746;padding:24px;font-family:Arial,sans-serif">
+      
+    </div>
+  </div>
+
+  <div id="tpq-academic-report-panel" class="mt-6 rounded-3xl border p-4 space-y-3 is-hidden" style="background:var(--card);border-color:var(--border)">
+    <div>
+      <h2 class="font-extrabold text-lg">📝 Rapor Akademik TPQ</h2>
+      <p class="text-xs mt-1" style="color:var(--text-muted)">Dokumen rapor nilai per semester. Terpisah dari Laporan Mutaba'ah di atas.</p>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-bold mb-1" for="tpq-academic-kelas">Kelas TPQ</label>
+        <select id="tpq-academic-kelas" class="field text-sm">
+          <option value="A">TPQ A</option><option value="B">TPQ B</option><option value="C">TPQ C</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold mb-1" for="tpq-academic-semester-select">Semester</label>
+        <select id="tpq-academic-semester-select" class="field text-sm">
+          <option value="1">1 (Satu)</option><option value="2">2 (Dua)</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-bold mb-1" for="tpq-academic-year-input">Tahun Ajaran</label>
+      <input id="tpq-academic-year-input" class="field text-sm" type="text" inputmode="numeric" placeholder="2026/2027">
+    </div>
+    <div>
+      <label class="block text-xs font-bold mb-1" for="tpq-academic-student">Pilih Santri</label>
+      <select id="tpq-academic-student" class="field text-sm"><option value="">Pilih kelas dan periode...</option></select>
+    </div>
+    <p id="tpq-report-status" class="text-xs font-bold" style="color:var(--text-muted)" aria-live="polite"></p>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="generate-tpq-report-btn" type="button" class="w-full rounded-2xl py-3 text-sm font-bold text-white" style="background:#0f7fa1">📄 Tampilkan Rapor</button>
+      <button id="download-tpq-report-btn" type="button" class="w-full rounded-2xl py-3 text-sm font-bold text-white" style="background:#b42318">📥 PDF Rapor</button>
+    </div>
+    <div id="tpq-academic-report-output" class="is-hidden mt-4">
+      <div id="tpq-raport-cetak" class="overflow-hidden rounded-xl shadow-sm">
+        <div id="tpq-academic-printout" style="background:#fff;color:#243746;padding:24px;font-family:Arial,sans-serif">
         <div style="text-align:center;border-bottom:3px solid #f6a64a;padding-bottom:12px;margin-bottom:14px">
           <div style="font-size:28px">🕌</div>
-          <h2 style="font-size:20px;font-weight:800;letter-spacing:.04em;margin:4px 0">LAPORAN HASIL BELAJAR TPQ</h2>
+          <h2 style="font-size:20px;font-weight:800;letter-spacing:.04em;margin:4px 0">RAPOR AKADEMIK TPQ</h2>
           <p style="font-size:12px;font-weight:700;color:#607582">RQ AN-NUUR</p>
         </div>
         <div class="tpq-raport-meta">
-          <div><span>Nama Santri</span><strong id="tpq-raport-name">—</strong></div>
-          <div><span>Kelas</span><strong id="tpq-raport-class">—</strong></div>
-          <div><span>Semester</span><strong id="tpq-raport-semester">—</strong></div>
-          <div><span>Tahun Ajaran</span><strong id="tpq-raport-year">—</strong></div>
+          <div><span>Nama Santri</span><strong id="tpq-academic-name">—</strong></div>
+          <div><span>Kelas</span><strong id="tpq-academic-class">—</strong></div>
+          <div><span>Semester</span><strong id="tpq-academic-semester">—</strong></div>
+          <div><span>Tahun Ajaran</span><strong id="tpq-academic-year">—</strong></div>
         </div>
         <h3 class="tpq-raport-group">MATERI DASAR</h3>
-        <table class="tpq-raport-table"><tbody id="tpq-raport-basic-body"></tbody></table>
+        <table class="tpq-raport-table"><tbody id="tpq-academic-basic-body"></tbody></table>
         <h3 class="tpq-raport-group">HAFALAN</h3>
-        <table class="tpq-raport-table"><tbody id="tpq-raport-hafalan-body"></tbody></table>
+        <table class="tpq-raport-table"><tbody id="tpq-academic-hafalan-body"></tbody></table>
         <div class="tpq-raport-signatures">
           <div>Guru Kelas<div class="tpq-raport-sign-line"></div></div>
           <div>Orangtua/Wali<div class="tpq-raport-sign-line"></div></div>
@@ -1348,6 +1383,7 @@ body {
           <span>A = Sangat Baik</span><span>B = Baik</span>
           <span>C = Cukup</span><span>D = Kurang</span>
         </div>
+      </div>
       </div>
     </div>
   </div>
