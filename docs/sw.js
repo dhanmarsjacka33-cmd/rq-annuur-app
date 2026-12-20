@@ -7,6 +7,7 @@ const ASSETS = [
   './api.js',
   './finance-integrity.js',
   './student-profile.js',
+  './finance-billing.js',
   './tpq-grades.js',
   './manifest.json'
 ];
