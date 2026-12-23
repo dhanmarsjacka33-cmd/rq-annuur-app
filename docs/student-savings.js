@@ -19,7 +19,7 @@
   }
 
   function norm(value) {
-    return text(value).replace(/\\s+/g, ' ').toLowerCase();
+    return text(value).replace(/\s+/g, ' ').toLowerCase();
   }
 
   function isSavingsDebit(category) {
