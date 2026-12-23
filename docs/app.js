@@ -47,17 +47,26 @@ function getSavingsStudentContext(childName, unit, kelas, studentId) {
   };
 }
 
-function getStudentSavingsBalance(childName, unit, kelas, financeRows, studentId) {
+function getStudentFinanceRows(childName, unit, kelas, financeRows, studentId) {
   const source = Array.isArray(financeRows) ? financeRows : recordsKeu;
+  const context = getSavingsStudentContext(childName, unit, kelas, studentId);
+  return source.filter(function(row) {
+    if (normalizeName(row.child_name || '') !== context.name) return false;
+    const rowId = String(row.student_id || '').trim();
+    if (context.studentId && rowId && context.studentId !== rowId) return false;
+    if (context.unit && row.unit && String(row.unit).trim().toLowerCase() !== context.unit.toLowerCase()) return false;
+    if (context.kelas && row.kelas && String(row.kelas).trim().toLowerCase() !== context.kelas.toLowerCase()) return false;
+    return true;
+  });
+}
+
+function getStudentSavingsBalance(childName, unit, kelas, financeRows, studentId) {
+  const source = getStudentFinanceRows(childName, unit, kelas, financeRows, studentId);
   const context = getSavingsStudentContext(childName, unit, kelas, studentId);
   if (window.StudentSavings && typeof window.StudentSavings.getBalance === 'function') {
     return window.StudentSavings.getBalance(source, context);
   }
-  return source.filter(function(row) {
-    return normalizeName(row.child_name || '') === context.name &&
-      (!context.unit || !row.unit || String(row.unit).trim() === context.unit) &&
-      (!context.kelas || !row.kelas || String(row.kelas).trim() === context.kelas);
-  }).reduce(function(total, row) {
+  return source.reduce(function(total, row) {
     const category = String(row.kategori || '').trim();
     const amount = Math.abs(Number(row.nominal) || 0);
     if (category === 'Tabungan Masuk') return total + amount;
@@ -400,7 +409,7 @@ window.getTunggakan = function(childName, unit, financeRowsOverride, kelas) {
   let totalPelunasanTambahan = 0;
   const rincianTambahan = [];
   const financeSource = Array.isArray(financeRowsOverride) ? financeRowsOverride : recordsKeu;
-  const cKeu = financeSource.filter(function(r) { return r.child_name === childName; });
+  const cKeu = getStudentFinanceRows(childName, unit, kelas, financeSource);
 
   cKeu.forEach(function(r) {
     const kat = (r.kategori || '').trim();
@@ -500,11 +509,9 @@ function renderIuran1Tahun(childName, recordsKeuArr, isDark, unit, kelas) {
     };
   });
   const paid = new Set();
-  const cKeu = recordsKeuArr.filter(function(r) {
+  const cKeu = getStudentFinanceRows(childName, unit, kelas, recordsKeuArr).filter(function(r) {
     const category = String(r.kategori || '').trim();
-    return r.child_name === childName &&
-      (window.StudentSavings ? window.StudentSavings.isIuranPayment(category) : category === 'Iuran Bulanan') &&
-      r.iuran_range;
+    return (window.StudentSavings ? window.StudentSavings.isIuranPayment(category) : category === 'Iuran Bulanan') && r.iuran_range;
   });
   cKeu.forEach(function(r) {
     const parts = r.iuran_range.toLowerCase().split(' s/d ');
@@ -3184,7 +3191,7 @@ document.getElementById('btn-cek-keu').addEventListener('click', function() {
   const c = document.getElementById('cek-keu-child-select').value;
   if (!c) return alert('Pilih murid!');
   const fRp = function(v) { return 'Rp ' + Math.abs(v).toLocaleString('id-ID'); };
-  const fData = recordsKeu.filter(function(r) { return r.child_name === c; }).sort(function(a, b) { return new Date(b.date) - new Date(a.date); });
+  const fData = getStudentFinanceRows(c, document.getElementById('cek-keu-unit').value, document.getElementById('cek-keu-kelas').value, recordsKeu).sort(function(a, b) { return new Date(b.date) - new Date(a.date); });
   const saldoTabungan = getStudentSavingsBalance(
     c,
     document.getElementById('cek-keu-unit').value,
@@ -3445,7 +3452,7 @@ function renderPenagihanDashboard() {
   const belumBayar = [];
   unique.forEach(function(s) {
     const tung = window.getTunggakan(s.name, s.unit, undefined, s.kelas);
-    const cKeu = recordsKeu.filter(function(r) { return r.child_name === s.name; });
+    const cKeu = getStudentFinanceRows(s.name, s.unit, s.kelas, recordsKeu, s.student_id);
     const lunasBulanIni = cKeu.find(function(r) {
       const category = String(r.kategori || '').trim();
       return (window.StudentSavings ? window.StudentSavings.isIuranPayment(category) : category === 'Iuran Bulanan') &&
@@ -3601,7 +3608,7 @@ if (btnExportKeu) {
     let csv = 'Nama,Unit,Kelas,Total Tabungan,SPP Tertunggak,Tagihan Lainnya,Grand Total Tunggakan,No WA\n';
     students.forEach(function(name) {
       const rec = records.find(function(r) { return r.child_name === name; }) || { unit: '', kelas: '' };
-      const cKeu = recordsKeu.filter(function(r) { return r.child_name === name; });
+      const cKeu = getStudentFinanceRows(name, rec.unit, rec.kelas, recordsKeu, rec.student_id);
       const tabungan = getStudentSavingsBalance(name, rec.unit, rec.kelas, cKeu, rec.student_id);
       const tung = window.getTunggakan(name, rec.unit, undefined, rec.kelas);
       const wa = appKontakWali[name] || '';
