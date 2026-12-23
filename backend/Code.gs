@@ -2029,6 +2029,27 @@ function doOptions(e) {
 }
 
 
+function validateRecord(sheetName, record) {
+  const errors = [];
+  if (record.nominal !== undefined && record.nominal !== '') {
+    const n = parseFloat(record.nominal);
+    if (isNaN(n)) errors.push('Nominal harus angka');
+    else if (n < 0) errors.push('Nominal tidak boleh negatif');
+    else if (n > 1000000000) errors.push('Nominal tidak wajar (>1 miliar)');
+  }
+  if (record.date) {
+    const d = new Date(record.date);
+    const limit = new Date();
+    limit.setDate(limit.getDate() + 1);
+    if (d > limit) errors.push('Tanggal tidak boleh masa depan');
+  }
+  if (record.points !== undefined && record.points !== '') {
+    const p = parseFloat(record.points);
+    if (!isNaN(p) && (p < -1000 || p > 1000)) errors.push('Poin di luar range wajar');
+  }
+  return errors;
+}
+
 function writeAudit(user, aksi, sheetName, recordId, dataLama, dataBaru) {
   try {
     const ss = SpreadsheetApp.openByUrl(SHEET_URL);
