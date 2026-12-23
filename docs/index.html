@@ -1412,7 +1412,8 @@ body {
     <div id="keu-saldo-tabungan-preview" class="is-hidden rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 mb-2">
       <p class="text-[10px] font-bold text-emerald-700">💰 Saldo tabungan saat ini</p>
       <p id="keu-saldo-tabungan-value" class="text-lg font-extrabold text-emerald-800">Rp 0</p>
-      <p class="text-[9px] text-emerald-700">Saldo dihitung dari seluruh Tabungan Masuk dikurangi Tarik Tabungan yang tercatat.</p>
+      <p id="keu-saldo-tabungan-after" class="text-[10px] font-bold text-emerald-700 mt-1">Saldo setelah transaksi: Rp 0</p>
+      <p class="text-[9px] text-emerald-700">Setoran menambah saldo. Penarikan dan pembayaran iuran dari tabungan mengurangi saldo.</p>
     </div>
     <div class="grid grid-cols-2 gap-2 mb-2">
       <input type="date" id="keu-tanggal" class="field text-sm">
@@ -1420,6 +1421,7 @@ body {
         <option value="Iuran Bulanan">Iuran Bulanan</option>
         <option value="Tabungan Masuk">Tabungan Masuk</option>
         <option value="Tarik Tabungan">Tarik Tabungan</option>
+        <option value="Bayar Iuran dari Tabungan">Bayar Iuran menggunakan Tabungan</option>
         <option value="Pelunasan Tagihan Tambahan">Pelunasan Tagihan</option>
         <option value="Lainnya">Lainnya</option>
       </select>
@@ -1767,6 +1769,7 @@ body {
 
 <script defer src="api.js"></script>
 <script defer src="finance-integrity.js"></script>
+<script defer src="student-savings.js"></script>
 <script defer src="student-profile.js"></script>
 <script defer src="finance-billing.js"></script>
 <script defer src="app.js"></script>

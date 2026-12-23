@@ -50,6 +50,16 @@ test('menampilkan kandidat pembayaran ganda dan saldo tabungan negatif', () => {
   assert.equal(result.issues.negativeSavings[0].balance, -5000);
 });
 
+test('pembayaran iuran dari tabungan mengurangi saldo dan tidak menambah kas tunai', () => {
+  const keu = [
+    { record_id: 'K1', kategori: 'Tabungan Masuk', child_name: 'Alya', nominal: 100000, date: '2026-12-08' },
+    { record_id: 'K2', kategori: 'Bayar Iuran dari Tabungan', child_name: 'Alya', nominal: 50000, iuran_range: 'Desember 2026', date: '2026-12-08' }
+  ];
+  const result = analyze(keu, [], '2026-12-08');
+  assert.equal(result.counts.negativeSavings, 0);
+  assert.equal(result.counts.unlinkedIuranToday, 0);
+});
+
 test('tidak menganggap histori iuran lama tanpa marker sebagai gagal sinkron', () => {
   const keu = [{ record_id: 'K1', kategori: 'Iuran Bulanan', child_name: 'Alya', nominal: 50000, date: '2026-12-07' }];
   const result = analyze(keu, [], '2026-12-08');

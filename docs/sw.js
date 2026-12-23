@@ -1,11 +1,12 @@
 /* Service Worker — Cache dasar untuk offline */
-const CACHE = 'mutabaah-v2.8-consistent-points';
+const CACHE = 'mutabaah-v2.9-student-savings';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './api.js',
   './finance-integrity.js',
+  './student-savings.js',
   './student-profile.js',
   './finance-billing.js',
   './tpq-grades.js',

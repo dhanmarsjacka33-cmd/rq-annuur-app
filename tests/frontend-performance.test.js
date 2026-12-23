@@ -13,6 +13,7 @@ test('skrip inti menggunakan defer dan tetap dieksekusi dalam urutan dependensi'
     'https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js',
     'api.js',
     'finance-integrity.js',
+    'student-savings.js',
     'student-profile.js',
     'app.js'
   ];
@@ -56,5 +57,7 @@ test('ekspor PDF dan efek konfeti tetap memakai loader saat dibutuhkan', () => {
 });
 
 test('cache PWA memakai versi baru untuk perubahan pemuatan aset', () => {
-  assert.match(sw, /mutabaah-v2\.8-consistent-points/);
+  assert.ok(sw.includes('mutabaah-v2.9-student-savings'));
+  assert.ok(sw.includes('./student-savings.js'));
+  // /mutabaah-v2\.9-student-savings/);
 });

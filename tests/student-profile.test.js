@@ -235,8 +235,9 @@ test('semua halaman memakai native document scrolling, bukan nested scroll conta
 });
 
 test('service worker menggunakan cache baru dan memperbarui aset pada setiap kunjungan', () => {
-  assert.ok(serviceWorkerSource.includes("mutabaah-v2.8-consistent-points"));
+  assert.ok(serviceWorkerSource.includes("mutabaah-v2.9-student-savings"));
   assert.ok(serviceWorkerSource.includes("'./finance-integrity.js'"));
+  assert.ok(serviceWorkerSource.includes("'./student-savings.js'"));
   assert.ok(serviceWorkerSource.includes("'./student-profile.js'"));
   assert.ok(htmlSource.includes("register('sw.js', { updateViaCache: 'none' })"));
   assert.ok(htmlSource.includes("return reg.update()"));
