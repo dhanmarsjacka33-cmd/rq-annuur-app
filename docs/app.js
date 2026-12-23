@@ -713,7 +713,8 @@ window.appSdk = {
       if (res && res.error === 'DUPLIKAT_ABSENSI') return { isOk: false, dupAbsen: true, validasi: { messages: ['DUPLIKAT: ' + res.message] } };
       if (res && res.error === 'DUPLIKAT_MASTER_SANTRI') return { isOk: false, dupMaster: true, message: res.message || 'Santri sudah terdaftar di unit/kelas ini.' };
       if (res && typeof res === 'object' && res.error) {
-        return { isOk: false, error: res.error, message: res.message || (res.messages || []).join(', ') };
+        const serverMessages = Array.isArray(res.messages) ? res.messages.join(', ') : String(res.messages || '');
+        return { isOk: false, error: res.error, message: res.message || serverMessages };
       }
       const saved = typeof res === 'string' ? !!res.trim() : (res === true || !!(res && res.sukses === true));
       if (!saved) return { isOk: false, error: 'SAVE_FAILED', message: 'Server tidak mengonfirmasi penyimpanan transaksi.' };
