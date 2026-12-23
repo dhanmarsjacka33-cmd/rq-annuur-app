@@ -388,3 +388,28 @@ test('tombol muat ulang absensi menunjukkan jumlah siswa yang benar-benar termua
   assert.match(appSource, /0 siswa ditemukan untuk/);
   assert.match(appSource, /Daftar terbaru: ' \+ jumlah \+ ' siswa/);
 });
+
+
+test('validator transaksi backend tersedia dan menolak nominal tidak sah', () => {
+  const context = createIntegratedContext();
+  assert.equal(typeof context.validateRecord, 'function');
+  assert.deepEqual(Array.from(context.validateRecord('KeuanganSantri', { nominal: 25000 })), []);
+  assert.deepEqual(Array.from(context.validateRecord('KeuanganSantri', { nominal: 'abc' })), ['Nominal harus angka']);
+  assert.deepEqual(Array.from(context.validateRecord('KeuanganSantri', { nominal: -1 })), ['Nominal tidak boleh negatif']);
+  assert.deepEqual(Array.from(context.validateRecord('KeuanganSantri', { nominal: 1000000001 })), ['Nominal tidak wajar (>1 miliar)']);
+});
+
+test('validator transaksi backend mempertahankan batas tanggal dan poin', () => {
+  const context = createIntegratedContext();
+  const tomorrowPlus = new Date();
+  tomorrowPlus.setDate(tomorrowPlus.getDate() + 2);
+  assert.deepEqual(
+    Array.from(context.validateRecord('KeuanganSantri', { date: tomorrowPlus.toISOString() })),
+    ['Tanggal tidak boleh masa depan']
+  );
+  assert.deepEqual(
+    Array.from(context.validateRecord('Data', { points: 1001 })),
+    ['Poin di luar range wajar']
+  );
+  assert.deepEqual(Array.from(context.validateRecord('Data', { points: 1000 })), []);
+});
