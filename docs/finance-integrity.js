@@ -161,11 +161,12 @@
     const savings = new Map();
     keu.forEach(function (row) {
       const category = text(row.kategori);
-      if (category !== 'Tabungan Masuk' && category !== 'Tarik Tabungan') return;
+      if (category !== 'Tabungan Masuk' && category !== 'Tarik Tabungan' && category !== 'Bayar Iuran dari Tabungan') return;
       const student = text(row.student_id || row.child_name);
       if (!student) return;
       const current = savings.get(student) || { student: text(row.child_name || student), balance: 0 };
-      current.balance += category === 'Tabungan Masuk' ? amount(row.nominal) : -amount(row.nominal);
+      const value = Math.abs(amount(row.nominal));
+      current.balance += category === 'Tabungan Masuk' ? value : -value;
       savings.set(student, current);
     });
     savings.forEach(function (item) {
